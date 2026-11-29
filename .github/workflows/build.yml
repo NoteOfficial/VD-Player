@@ -1,38 +1,16 @@
-name: Build Java Cyber Dialog DEX
-on:
-  push:
-    branches: [main, master]
-  workflow_dispatch:
-permissions:
-  contents: read
+name: Build APK
+on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v3
+        with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.9 }
+      - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
         with:
-          gradle-version: '8.9'
-      - name: Install SDK packages
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Build Java Android app
-        run: gradle --no-daemon clean assembleRelease
-      - name: Package and validate DEX
-        run: bash scripts/package-dex.sh dist
-      - name: Upload ZIP artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: TK_OFFICIAL_CYBER_DIALOG
-          path: dist/TK_OFFICIAL_CYBER_DIALOG.zip
-          if-no-files-found: error
-          retention-days: 30
-      - name: Summary
-        run: |
-          echo '## Build result' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Java source compiled into Android DEX. ZIP verified with exactly 3 root files.' >> "$GITHUB_STEP_SUMMARY"
-          ls -lh dist/TK_OFFICIAL_CYBER_DIALOG.zip >> "$GITHUB_STEP_SUMMARY"
+          name: AdminPanel-apk
+          path: app/build/outputs/apk/debug/app-debug.apk

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin Panel</title>
+<style>
+body{font-family:sans-serif;max-width:420px;margin:auto;padding:16px}
+input:not([type=checkbox]),textarea,button{width:100%;box-sizing:border-box;padding:12px;margin:6px 0;font-size:16px}
+</style>
+</head>
+<body>
+<h2>Admin Panel</h2>
+<div id="login">
+  <input id="email" type="email" placeholder="ইমেইল">
+  <input id="pass" type="password" placeholder="পাসওয়ার্ড">
+  <button id="in">লগইন</button>
+</div>
+<div id="panel" hidden>
+  <textarea id="notice" rows="4" placeholder="নোটিশ"></textarea>
+  <input id="version" placeholder="সর্বশেষ ভার্সন">
+  <label><input id="maint" type="checkbox"> মেইনটেন্যান্স মোড</label>
+  <button id="save">সেভ করুন</button>
+  <button id="out">লগআউট</button>
+</div>
+<p id="msg"></p>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+// Firebase Console থেকে পাওয়া নিজের config এখানে বসান
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  appId: "YOUR_APP_ID"
+};
+
+const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
+const ref = doc(db, "config", "app");
+const $ = id => document.getElementById(id);
+const say = t => $("msg").textContent = t;
+const run = async f => { try { await f(); } catch (e) { say("সমস্যা: " + (e.code || e.message)); } };
+
+$("in").onclick = () => run(async () => { say("অপেক্ষা করুন..."); await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value); });
+$("out").onclick = () => run(() => signOut(auth));
+$("save").onclick = () => run(async () => {
+  say("সেভ হচ্ছে...");
+  await setDoc(ref, {notice: $("notice").value, latest_version: $("version").value, maintenance: $("maint").checked});
+  say("সেভ হয়েছে ✅");
+});
+onAuthStateChanged(auth, user => run(async () => {
+  $("login").hidden = !!user;
+  $("panel").hidden = !user;
+  say("");
+  if (!user) return;
+  $("save").disabled = true;
+  const d = (await getDoc(ref)).data() || {};
+  $("notice").value = d.notice || "";
+  $("version").value = d.latest_version || "";
+  $("maint").checked = !!d.maintenance;
+  $("save").disabled = false;
+}));
+</script>
+</body>
+</html>
