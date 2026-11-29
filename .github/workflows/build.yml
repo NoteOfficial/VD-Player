@@ -1,54 +1,38 @@
-name: Build TK Cyber Dialog DEX Package
-
+name: Build Java Cyber Dialog DEX
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-
-      - name: Install Android SDK components
+      - name: Install SDK packages
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-
-      - name: Build Release
+      - name: Build Java Android app
         run: gradle --no-daemon clean assembleRelease
-
-      - name: Package DEX and configuration files
+      - name: Package and validate DEX
         run: bash scripts/package-dex.sh dist
-
-      - name: Upload final ZIP artifact
+      - name: Upload ZIP artifact
         uses: actions/upload-artifact@v4
         with:
           name: TK_OFFICIAL_CYBER_DIALOG
           path: dist/TK_OFFICIAL_CYBER_DIALOG.zip
           if-no-files-found: error
           retention-days: 30
-
-      - name: Build summary
+      - name: Summary
         run: |
-          echo '## TK OFFICIAL Cyber Dialog Build' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Build completed and package validated.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'ZIP contents: `access`, `classes.dex`, `hook`' >> "$GITHUB_STEP_SUMMARY"
+          echo '## Build result' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Java source compiled into Android DEX. ZIP verified with exactly 3 root files.' >> "$GITHUB_STEP_SUMMARY"
           ls -lh dist/TK_OFFICIAL_CYBER_DIALOG.zip >> "$GITHUB_STEP_SUMMARY"
