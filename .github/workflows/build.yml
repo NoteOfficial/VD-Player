@@ -1,57 +1,54 @@
-name: Build classes.dex
+name: Build TK Cyber Dialog DEX Package
 
 on:
   push:
-    paths-ignore:
-      - 'output/**'
+    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Compile Java and make classes.dex
-        run: |
-          set -e
-          PLAT=$(ls "$ANDROID_HOME/platforms" | sort -V | tail -1)
-          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
-          ANDROID_JAR="$ANDROID_HOME/platforms/$PLAT/android.jar"
-          echo "Using platform $PLAT and build-tools $BT"
-          rm -rf build
-          mkdir -p build/classes build/dex
-          javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options \
-            -cp "$ANDROID_JAR" -d build/classes $(find classes -name '*.java')
-          "$ANDROID_HOME/build-tools/$BT/d8" --release --min-api 21 \
-            --lib "$ANDROID_JAR" --output build/dex $(find build/classes -name '*.class')
-          ls -l build/dex
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Copy result to output folder
-        run: |
-          mkdir -p output
-          cp build/dex/classes.dex output/classes.dex
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-      - name: Upload as artifact
+      - name: Install Android SDK components
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+
+      - name: Build Release
+        run: gradle --no-daemon clean assembleRelease
+
+      - name: Package DEX and configuration files
+        run: bash scripts/package-dex.sh dist
+
+      - name: Upload final ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: classes-dex
-          path: output/classes.dex
+          name: TK_OFFICIAL_CYBER_DIALOG
+          path: dist/TK_OFFICIAL_CYBER_DIALOG.zip
+          if-no-files-found: error
+          retention-days: 30
 
-      - name: Save classes.dex into the repository
+      - name: Build summary
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add output/classes.dex
-          git commit -m "Auto build classes.dex" || echo "No changes to commit"
-          git push
+          echo '## TK OFFICIAL Cyber Dialog Build' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Build completed and package validated.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'ZIP contents: `access`, `classes.dex`, `hook`' >> "$GITHUB_STEP_SUMMARY"
+          ls -lh dist/TK_OFFICIAL_CYBER_DIALOG.zip >> "$GITHUB_STEP_SUMMARY"

@@ -1,42 +1,38 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# TK OFFICIAL — Premium Cyber Dialog
 
-# Run and deploy your AI Studio app
+Standalone Kotlin Android showcase for a custom cyber-themed dialog UI. This project provides a real Android build pipeline and GitHub Actions packaging workflow.
 
-This contains everything you need to run your app locally.
+## Features
+- Black/crimson premium cyber styling
+- Custom dialog entrance animation
+- ACCESS, CLASSES.DEX, and HOOK cards
+- File picker demonstration
+- Expandable integration points can be extended in source
+- Cancel and Contact UI actions
+- Automated release build and DEX packaging on GitHub Actions
 
-View your app in AI Studio: https://ai.studio/apps/c56b8881-358f-4e58-835f-03e0760af2d8
+## Safety scope
+The HOOK section is informational/configuration-only. The generated `hook` file is documentation metadata; it does not perform code injection, hooking, bypasses, or modify third-party applications. `access` is package metadata. The generated `classes.dex` is compiled from this Android project, not a renamed APK.
 
-## Run Locally
+## GitHub automatic build
+1. Create a repository on GitHub (recommended name: `TK-OFFICIAL-CYBER-DIALOG`).
+2. Upload the contents of this project to the repository root.
+3. Push to `main` or `master`. The Actions workflow also supports manual dispatch.
+4. Open **Actions** and select the latest successful workflow run.
+5. Download the artifact named **TK_OFFICIAL_CYBER_DIALOG**. It contains `TK_OFFICIAL_CYBER_DIALOG.zip`.
+6. The output ZIP contains exactly three root files: `access`, `classes.dex`, and `hook`.
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+## Local build (requires Android SDK)
+With JDK 17, Android SDK platform 35/build-tools 35.0.0, and Gradle 8.9 installed:
 
+```bash
+gradle clean assembleRelease
+bash scripts/package-dex.sh dist
+```
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
-7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
+The release DEX is extracted from the Android Gradle build intermediates and validated for DEX magic before packaging.
 
-
-## GitHub Auto Build (APK)
-
-Every `git push` runs `.github/workflows/android-build.yml`, which builds the app and uploads the APK.
-
-1. Push the project to GitHub.
-2. Open the **Actions** tab, pick the latest **Android Build** run.
-3. Download the APK from the **Artifacts** section (`TK-Studio-debug-apk`).
-
-### Signed release APK (optional)
-Add these repository secrets (Settings → Secrets and variables → Actions):
-
-| Secret | Value |
-| --- | --- |
-| `KEYSTORE_BASE64` | `base64 -w0 my-upload-key.jks` output (key alias must be `upload`) |
-| `STORE_PASSWORD` | keystore password |
-| `KEY_PASSWORD` | key password |
-
-Push a tag such as `v0.6.8` to also publish the APKs as a GitHub Release.
+## Limitations
+- Contact URL is not configured; the Contact button displays a setup note.
+- This is a standalone UI showcase app, not a ready-made patch for a specific third-party APK or mod framework.
+- Build was not executed in the creation environment; GitHub Actions is configured to perform the build and fail on errors.
