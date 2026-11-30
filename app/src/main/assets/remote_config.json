@@ -1,0 +1,19 @@
+{
+  "enabled": false,
+  "forceUpdate": false,
+  "versionName": "2.0.0",
+  "title": "Update Available",
+  "message": "A new version is available.",
+  "buttonText": "UPDATE",
+  "updateUrl": "https://example.com/app.apk",
+  "content": [
+    { "type": "heading", "text": "WHAT'S NEW" },
+    { "type": "bullet", "text": "Improved performance" },
+    { "type": "bullet", "text": "New features and fixes" }
+  ],
+  "theme": {
+    "background": "#080A0D",
+    "text": "#FFFFFF",
+    "accent": "#00FF88"
+  }
+}

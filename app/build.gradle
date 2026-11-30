@@ -1,15 +1,12 @@
 plugins { id 'com.android.application' }
-
 android {
-    namespace 'com.premium.tkofficial.demo'
+    namespace 'com.tk.remotedialogkit'
     compileSdk 35
     defaultConfig {
-        applicationId 'com.premium.tkofficial.demo'
+        applicationId 'com.tk.remotedialogkit'
         minSdk 23
         targetSdk 35
         versionCode 1
         versionName '1.0'
     }
 }
-
-dependencies { implementation project(':updater') }
