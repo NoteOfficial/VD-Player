@@ -1,0 +1,21 @@
+{
+  "enabled": false,
+  "appName": "Your App",
+  "title": "Update available",
+  "newVersion": "1.1.0",
+  "buttonText": "UPDATE NOW",
+  "updateUrl": "https://example.com/your-app.apk",
+  "theme": {
+    "background": "#0A0C10",
+    "accent": "#27EB8C"
+  },
+  "content": [
+    { "type": "heading", "text": "WHAT'S NEW" },
+    { "type": "normal", "text": "A new version is ready." },
+    { "type": "bullet", "text": "Performance improvements" },
+    { "type": "bullet", "text": "New features and bug fixes" },
+    { "type": "highlight", "text": "Update to enjoy the latest experience." },
+    { "type": "separator", "text": "" },
+    { "type": "success", "text": "Thanks for using our app!" }
+  ]
+}
