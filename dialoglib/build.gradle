@@ -1,0 +1,8 @@
+plugins { id 'com.android.library' }
+
+android {
+    namespace 'com.tkofficial.remotedialog'
+    compileSdk 35
+
+    defaultConfig { minSdk 23 }
+}
