@@ -1,21 +1,22 @@
-# TK OFFICIAL Cyber Dialog — Java edition
+<div align="center">
+<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
+</div>
 
-A standalone Android showcase app for the custom Cyber Dialog UI, written in Java (no Kotlin plugin/source). The GitHub Actions workflow builds the Android app and packages the compiled DEX plus two inert configuration files into a ZIP containing exactly `access`, `classes.dex`, and `hook`.
+# Run and deploy your AI Studio app
 
-## Build automatically on GitHub
-1. Upload all project contents to a repository root (keep `.github/workflows/build.yml`).
-2. Push to `main` or `master`, or open Actions and run the workflow manually.
-3. Download the `TK_OFFICIAL_CYBER_DIALOG` artifact from the completed run.
+This contains everything you need to run your app locally.
 
-## Local build
-Requires JDK 17, Android SDK platform 35, Build Tools 35.0.0, and Gradle 8.9:
-```bash
-gradle clean assembleRelease
-bash scripts/package-dex.sh dist
-```
+View your app in AI Studio: https://ai.studio/apps/c56b8881-358f-4e58-835f-03e0760af2d8
 
-## Contact link
-Set `contactUrl` in `MainActivity.java` before building to configure the Contact Admin button. It is intentionally blank by default.
+## Run Locally
 
-## Scope
-The HOOK item is UI/configuration only and is not an executable hook or injector. The generated DEX is a real build output of the showcase app's Java classes. It is not a standalone drop-in dialog for every third-party APK; integration requires an authorized host app and compatible resources/context.
+**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+
+
+1. Open Android Studio
+2. Select **Open** and choose the directory containing this project
+3. Allow Android Studio to fix any incompatibilities as it imports the project.
+4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
+5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
+6. Run the app on an emulator or physical device
+7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
