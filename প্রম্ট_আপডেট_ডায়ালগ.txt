@@ -1,0 +1,175 @@
+আপডেট ডায়ালগ বানানোর প্রম্ট (বাংলা, বিস্তারিত)
+==============================================
+নিচের "প্রম্ট শুরু" থেকে "প্রম্ট শেষ" পর্যন্ত পুরোটা কপি করে যেকোনো AI কে দিন।
+শুধু ৫ নম্বর ধাপের JSON লিংক আর ৩ নম্বর অংশের নাম/রঙ নিজের মতো বদলে নেবেন।
+
+------------------------- প্রম্ট শুরু -------------------------
+
+তুমি একজন অভিজ্ঞ Android ডেভেলপার। আমি Android APK মডিং করি এবং আমার কোডিং জ্ঞান নেই।
+আমার জন্য একটা "রিমোট কন্ট্রোল আপডেট ডায়ালগ" বানিয়ে দাও, যা পুরোটা classes.dex এর ভেতরে থাকবে
+এবং MainActivity তে মাত্র এক লাইনের hook দিয়ে চলবে। সব উত্তর সহজ বাংলায় দেবে।
+
+১) মূল কাজ
+- ডায়ালগের পুরো কোড একটা Java ক্লাসে থাকবে: package com.tk.updatedialog, class UpdateDialog।
+- মেথড: public static void show(android.app.Activity act)
+- hook এর লাইন হবে হুবহু:
+  invoke-static {p0}, Lcom/tk/updatedialog/UpdateDialog;->show(Landroid/app/Activity;)V
+- কোনো XML, layout, drawable বা res ফাইল ব্যবহার করা যাবে না। UI পুরোটা Java কোড দিয়ে আঁকতে হবে,
+  যাতে শুধু একটা classes.dex অন্য যেকোনো APK তে বসালেই কাজ করে।
+- কোনো বাইরের লাইব্রেরি (AppCompat, Kotlin, Gson ইত্যাদি) ব্যবহার করা যাবে না।
+  শুধু Android SDK এর নিজস্ব ক্লাস আর org.json ব্যবহার করবে। minSdk 21 ধরে লিখবে।
+- পুরো কোড try/catch দিয়ে সুরক্ষিত থাকবে, কোনো কারণে ডায়ালগ ব্যর্থ হলে মূল অ্যাপ কখনো ক্র্যাশ করবে না।
+
+২) রিমোট কন্ট্রোল (JSON)
+- কোডের উপরে একটাই ধ্রুবক থাকবে: static final String CONTROL_URL = "আমার লিংক";
+- লিংক হবে Pastebin raw / GitHub raw / Firebase এর মতো https লিংক।
+- অ্যাপ চালু হলে আলাদা Thread এ HttpURLConnection দিয়ে JSON নামাবে
+  (connect/read timeout ৮ সেকেন্ড, cache বন্ধ, User-Agent সেট করা, UTF-8, BOM মুছে ফেলা)।
+- নেটওয়ার্ক ব্যর্থ হলে, লিংক নষ্ট হলে বা JSON ভুল হলে ডায়ালগ দেখাবে না এবং অ্যাপ স্বাভাবিক চলবে।
+- UI কাজ শুধু runOnUiThread এ হবে, এবং activity finishing/destroyed হলে ডায়ালগ দেখাবে না।
+- JSON এর গঠন:
+  {
+    "enabled": true,
+    "title": "নতুন আপডেট এসেছে",
+    "message": "বিস্তারিত লেখা (\n দিয়ে নতুন লাইন)",
+    "button_text": "UPDATE NOW",
+    "update_url": "https://...",
+    "latest_version": "1.2.0",
+    "current_label": "CURRENT",
+    "latest_label": "NEW",
+    "footer": "TK OFFICIAL"
+  }
+- "enabled" true হলে ডায়ালগ দেখাবে, false হলে কিছুই দেখাবে না। "true" লেখা স্ট্রিং হলেও বুঝতে হবে।
+- কোনো ঘর না থাকলে বা null হলে ইংরেজি ডিফল্ট লেখা দেখাবে।
+- ডায়ালগের সব লেখা, বাটনের লেখা আর আপডেট লিংক শুধু JSON থেকে আসবে।
+
+৩) ডায়ালগ যা নিজে থেকে অ্যাপ থেকে নেবে (আমাকে কিছু লিখতে হবে না)
+- অ্যাপের আইকন: ApplicationInfo.loadIcon(PackageManager)
+- অ্যাপের নাম: PackageManager.getApplicationLabel
+- বর্তমান ভার্সন: PackageInfo.versionName
+- ডায়ালগে "CURRENT v1.0" আর (JSON এ latest_version থাকলে) "NEW v1.2.0" নামে দুটো ছোট পিল দেখাবে।
+
+৪) ডিজাইন (ফিউচারিস্টিক নিয়ন HUD / নেভিগেশন প্যানেল স্টাইল)
+- তিনটা রঙ: সাদা (#FFFFFF), নিয়ন সবুজ (#00E676), আর এই দুইয়ের মাঝখানে স্মুথ ট্রান্সপারেন্ট রঙ
+  (সাদা থেকে স্বচ্ছ, স্বচ্ছ থেকে সবুজ)। পেছনে গাঢ় কালচে-সবুজ ব্যাকগ্রাউন্ড (#0A100E থেকে #050807)।
+- বক্সের বর্ডার: SweepGradient (সাদা, স্বচ্ছ, সবুজ, স্বচ্ছ, সাদা) যা ValueAnimator দিয়ে ধীরে ঘুরতে থাকবে,
+  যেন আলো বারবার চকমক করে ঘুরছে। বর্ডারের বাইরে হালকা স্মুথ গ্লো (কয়েক স্তরের স্বচ্ছ stroke)
+  যা শ্বাস নেওয়ার মতো জ্বলে-নেভে। গ্লোর জন্য BlurMaskFilter বা software layer ব্যবহার করবে না।
+- বক্সের ভেতরে স্মুথ অ্যানিমেশন: সবুজ আর সাদা ঝাপসা আলোর বৃত্ত (RadialGradient) ধীরে ধীরে ভাসতে থাকবে।
+- UPDATE বাটন: সবুজ গ্রেডিয়েন্ট, ভেতর দিয়ে একটা সাদা চকচকে আলোর ফিতা বারবার বাঁ থেকে ডানে যাবে,
+  সাথে ঘুরতে থাকা বর্ডার ও গ্লো। বাটনে চাপ দিলে একটু ছোট হয়ে আবার ফিরে আসবে।
+  বাটনে ডাউনলোড আইকন Canvas দিয়ে আঁকবে। চাপলে update_url ব্রাউজারে খুলবে।
+- ডায়ালগ খোলার সময় ছোট থেকে বড় হয়ে (OvershootInterpolator) আসবে।
+
+৫) অ্যাপের লোগোর অ্যানিমেশন (লুপ)
+- ডায়ালগের উপরে অ্যাপের আইকন (গোল কোণা করে) দেখাবে এবং একটা চক্র ঘুরবে:
+  উপর থেকে নেমে এসে BounceInterpolator দিয়ে বাউন্স করবে, তারপর কিছুক্ষণ হালকা দুলতে থাকবে,
+  তারপর উপরে উঠে মিলিয়ে যাবে, একটু বিরতি, তারপর আবার নেমে আসবে।
+  পুরো চক্র প্রায় ৫.২ সেকেন্ড, সীমাহীন লুপে। আইকনের পেছনে সবুজ নরম গ্লো থাকবে।
+
+৬) আচরণ
+- CANCEL বা বন্ধ করার কোনো বাটন থাকবে না।
+- setCancelable(false) এবং setCanceledOnTouchOutside(false) দেবে, ব্যাক চাপলেও বন্ধ হবে না।
+- আগের ডায়ালগ খোলা থাকলে নতুন দেখানোর আগে সেটা dismiss করবে, যাতে একই ডায়ালগ দুইবার না আসে।
+- সব অ্যানিমেশন view detach হলে cancel হবে, যাতে মেমরি লিক না হয়।
+- বড় মেসেজ হলে মেসেজ অংশ নিজে স্ক্রল করবে (সর্বোচ্চ ১৫০dp উচ্চতা)।
+
+৭) অটোমেটিক বিল্ড (সবচেয়ে গুরুত্বপূর্ণ)
+আমি ফোন থেকে GitHub এ ফাইল পেস্ট করি, কম্পিউটার নেই। তাই GitHub Actions এ push করলেই
+নিজে নিজে classes.dex বানাতে হবে। এজন্য শুধু দুটো ফাইল লাগবে:
+  (ক) classes/com/tk/updatedialog/UpdateDialog.java
+  (খ) .github/workflows/build.yml
+নিচের build.yml হুবহু ব্যবহার করবে (এটা পরীক্ষিত, ubuntu-latest এর Android SDK এর javac আর d8 ব্যবহার করে,
+আর ফলাফল output/classes.dex নামে রিপোজিটরিতে নিজেই সেভ করে):
+
+name: Build classes.dex
+
+on:
+  push:
+    paths-ignore:
+      - 'output/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Compile Java and make classes.dex
+        run: |
+          set -e
+          PLAT=$(ls "$ANDROID_HOME/platforms" | sort -V | tail -1)
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          ANDROID_JAR="$ANDROID_HOME/platforms/$PLAT/android.jar"
+          echo "Using platform $PLAT and build-tools $BT"
+          rm -rf build
+          mkdir -p build/classes build/dex
+          javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options \
+            -cp "$ANDROID_JAR" -d build/classes $(find classes -name '*.java')
+          "$ANDROID_HOME/build-tools/$BT/d8" --release --min-api 21 \
+            --lib "$ANDROID_JAR" --output build/dex $(find build/classes -name '*.class')
+          ls -l build/dex
+
+      - name: Copy result to output folder
+        run: |
+          mkdir -p output
+          cp build/dex/classes.dex output/classes.dex
+
+      - name: Upload as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: classes-dex
+          path: output/classes.dex
+
+      - name: Save classes.dex into the repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add output/classes.dex
+          git commit -m "Auto build classes.dex" || echo "No changes to commit"
+          git push
+
+- javac এ -encoding UTF-8 থাকতে হবে (কোডের মন্তব্যে বাংলা থাকলে এরর না আসার জন্য)।
+- Java এর সোর্স লেভেল 8 রাখবে। ফাইলে এমন কোনো সিনট্যাক্স দেবে না যা Java 8 এ চলে না।
+- কোড লেখা শেষ হলে নিজে একবার ভালো করে পরীক্ষা করবে: প্রতিটা import আছে কিনা, অ্যানোনিমাস ক্লাসে
+  ব্যবহৃত লোকাল ভেরিয়েবল final কিনা, নেস্টেড ক্লাসে আউটার ক্লাসের মেথড ঠিকমতো ডাকা হচ্ছে কিনা।
+  Android API তে যেসব মেথড নেই বা deprecated সেগুলো এড়িয়ে চলবে। বিল্ড এরর আসার সম্ভাবনা যথাসম্ভব কমাবে।
+
+৮) যা যা ফেরত দেবে
+1. UpdateDialog.java এর পুরো কোড (এক ফাইলে, মন্তব্য বাংলায়)
+2. build.yml
+3. hook.smali (এক লাইনের hook আর উদাহরণ)
+4. control.json এর নমুনা, প্রতিটা ঘরের কাজ বাংলায় ব্যাখ্যাসহ
+5. ধাপে ধাপে বাংলা নিয়ম:
+   - GitHub এ ফোন থেকে ফাইল বসানোর নিয়ম (ফাইলের নামে স্ল্যাশ লিখে ফোল্ডার বানানো; আগে .java,
+     সবার শেষে build.yml কমিট করা)
+   - classes.dex ডাউনলোড করার নিয়ম
+   - MT Manager এ APK তে classes.dex যোগ করা (পরের ফাঁকা dex নম্বর), hook বসানো
+   - AndroidManifest এ INTERNET পারমিশন (<uses-permission android:name="android.permission.INTERNET"/>) আছে কিনা দেখা
+   - Pastebin / GitHub / Firebase এ JSON রাখার নিয়ম
+   - টেস্ট করার নিয়ম আর সাধারণ সমস্যার সমাধান
+6. পুরো কিটের ফোল্ডার কাঠামো, যেটা zip করে দেওয়া যায়।
+
+৯) আমার নিজস্ব তথ্য (এগুলো বদলে নেবেন)
+- JSON লিংক: https://pastebin.com/raw/আপনার_আইডি
+- ডায়ালগের ডিফল্ট ব্র্যান্ড/ফুটার: আপনার চ্যানেলের নাম
+
+------------------------- প্রম্ট শেষ -------------------------
+
+প্রম্ট ব্যবহারের টিপস
+--------------------
+- AI এর কোড পেস্ট করার পর GitHub Actions এ লাল ✗ এলে, এররের লেখাটা কপি করে ওই AI কেই
+  "এই বিল্ড এরর ঠিক করো, শুধু যেটুকু ভুল সেটুকুই বদলাবে" বলে দিন।
+- ডিজাইন বদলাতে চাইলে প্রম্টের ৪ নম্বর অংশের রঙ আর অ্যানিমেশনের বর্ণনা বদলান।
+- বিল্ড ঠিকমতো হওয়ার সবচেয়ে বড় শর্ত: build.yml হুবহু রাখা আর ফাইলের পাথ ঠিক রাখা।
