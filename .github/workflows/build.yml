@@ -1,4 +1,4 @@
-name: Build classes.dex
+name: Build PremiumOfficialTK.dex
 
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Compile Java and make classes.dex
+      - name: Compile Java and make dex
         run: |
           set -e
           PLAT=$(ls "$ANDROID_HOME/platforms" | sort -V | tail -1)
@@ -40,18 +40,18 @@ jobs:
       - name: Copy result to output folder
         run: |
           mkdir -p output
-          cp build/dex/classes.dex output/classes.dex
+          cp build/dex/classes.dex output/PremiumOfficialTK.dex
 
       - name: Upload as artifact
         uses: actions/upload-artifact@v4
         with:
-          name: classes-dex
-          path: output/classes.dex
+          name: PremiumOfficialTK-dex
+          path: output/PremiumOfficialTK.dex
 
-      - name: Save classes.dex into the repository
+      - name: Save dex into the repository
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add output/classes.dex
-          git commit -m "Auto build classes.dex" || echo "No changes to commit"
+          git add output/PremiumOfficialTK.dex
+          git commit -m "Auto build PremiumOfficialTK.dex" || echo "No changes to commit"
           git push

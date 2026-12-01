@@ -1,10 +1,11 @@
-package com.tk.updatedialog;
+package com.premium.tkofficial;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
@@ -24,6 +25,8 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -46,23 +49,27 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Random;
 
 /**
- * TK Update Dialog (Remote Control)
+ * Premium Official TK - অনলাইন কন্ট্রোল আপডেট ডায়ালগ
  *
- * - অ্যাপ চালু হলে ইন্টারনেট থেকে JSON নামায় (Pastebin raw / GitHub raw / Firebase)
- * - JSON এ "enabled": true হলে ডায়ালগ দেখায়, false হলে কিছুই দেখায় না
- * - ডায়ালগের সব লেখা, বাটনের লেখা আর আপডেট লিংক JSON থেকে আসে
- * - অ্যাপের লোগো, নাম আর ভার্সন অ্যাপ থেকেই নিজে নিজে নেয়
- * - CANCEL নেই, ব্যাক চাপলেও বন্ধ হয় না
+ * কীভাবে কাজ করে:
+ *  1) অনলাইনে JSON এ "enabled": true থাকলে ডায়ালগ দেখায় এবং ফোনে সেভ করে রাখে।
+ *  2) পরে অ্যাপ অফলাইনে খুললেও সেভ করা ডায়ালগ সাথে সাথে দেখায়।
+ *  3) আপনি JSON এ "enabled": false করলে, অ্যাপ অনলাইনে আসার সাথে সাথে ডায়ালগ সরে যায়
+ *     এবং সেভ করা তথ্য মুছে যায়। এরপর অফলাইনেও আর আসে না।
+ *  4) অ্যাপ খোলা থাকা অবস্থাতেও নির্দিষ্ট সময় পরপর JSON চেক করে (POLL_SECONDS)।
  *
- * hook:  invoke-static {p0}, Lcom/tk/updatedialog/UpdateDialog;->show(Landroid/app/Activity;)V
+ * hook:
+ *   invoke-static {p0}, Lcom/premium/tkofficial/appactivity;->init(Landroid/app/Activity;)V
  */
-public class UpdateDialog {
+public class appactivity {
 
-    // =====================  শুধু এই একটা লিংক বদলান  =====================
+    // =====================  শুধু এই দুটো বদলাতে পারেন  =====================
     static final String CONTROL_URL = "https://pastebin.com/raw/UPaDqPP8";
-    // =====================================================================
+    static final int POLL_SECONDS = 60;   // অ্যাপ খোলা থাকলে কত সেকেন্ড পরপর চেক করবে (0 = বন্ধ)
+    // ======================================================================
 
     // JSON এ কিছু না থাকলে এই ডিফল্ট লেখা দেখাবে
     static final String DEF_TITLE   = "UPDATE AVAILABLE";
@@ -71,39 +78,57 @@ public class UpdateDialog {
     static final String DEF_CUR     = "CURRENT";
     static final String DEF_NEW     = "NEW";
 
-    // ---------- তিন রঙ: সাদা, সবুজ, আর দুটোর মাঝের স্মুথ ট্রান্সপারেন্ট ----------
+    // ---------- রঙ: সাদা, হালকা সবুজ, আর দুটোর মাঝের স্মুথ ট্রান্সপারেন্ট ----------
     static final int WHITE   = 0xFFFFFFFF;
-    static final int GREEN   = 0xFF00E676;
+    static final int GREEN   = 0xFF6BFFB0;
     static final int T_WHITE = 0x00FFFFFF;
-    static final int T_GREEN = 0x0000E676;
-    static final int BG_TOP    = 0xFF0A100E;
-    static final int BG_BOTTOM = 0xFF050807;
-    static final int TEXT_DIM  = 0xFFB4C0BA;
+    static final int T_GREEN = 0x006BFFB0;
+    static final int BG_TOP    = 0xFF0C1713;
+    static final int BG_BOTTOM = 0xFF060B09;
+    static final int TEXT_DIM  = 0xFFB9C9C0;
+    static final int BTN_TEXT  = 0xFF04170D;
 
+    static final String PREFS = "tk_premium_official";
+    static final String KEY_CACHE = "cache_json";
+
+    private static final Handler H = new Handler(Looper.getMainLooper());
+    private static volatile int loopId = 0;
     private static Dialog current;
+    private static Activity currentAct;
+    private static Ui ui;
 
     private static class Config {
         boolean enabled;
-        String title, message, button, url, latest, footer, curLabel, newLabel;
+        String raw, title, message, button, url, latest, footer, curLabel, newLabel;
     }
 
-    // ============================ এন্ট্রি পয়েন্ট ============================
-    public static void show(final Activity act) {
+    // ============================ hook এর এন্ট্রি পয়েন্ট ============================
+    public static void init(final Activity act) {
+        try {
+            final int id = ++loopId;
+            // ১) আগে সেভ করা তথ্য থাকলে সাথে সাথে দেখাও (অফলাইনেও কাজ করবে)
+            Config cached = loadCache(act);
+            if (cached != null && cached.enabled) present(act, cached);
+            // ২) তারপর অনলাইনে নতুন অবস্থা জেনে নাও
+            checkNow(act, id);
+            // ৩) অ্যাপ খোলা থাকলে নির্দিষ্ট সময় পরপর আবার চেক
+            scheduleLoop(act, id);
+        } catch (Throwable t) {
+            // কোনো সমস্যা হলে মূল অ্যাপ যেন ক্র্যাশ না করে
+        }
+    }
+
+    // ============================ চেক করা ও সিদ্ধান্ত ============================
+    private static void checkNow(final Activity act, final int id) {
         try {
             new Thread(new Runnable() {
                 public void run() {
                     try {
-                        final Config cfg = fetch();
-                        if (cfg == null || !cfg.enabled) return;
-                        act.runOnUiThread(new Runnable() {
+                        String raw = fetchRaw();
+                        final Config c = raw == null ? null : parse(raw);
+                        H.post(new Runnable() {
                             public void run() {
-                                try {
-                                    if (act.isFinishing()) return;
-                                    if (Build.VERSION.SDK_INT >= 17 && act.isDestroyed()) return;
-                                    build(act, cfg);
-                                } catch (Throwable t) {
-                                    // ডায়ালগে সমস্যা হলে মূল অ্যাপ যেন ক্র্যাশ না করে
-                                }
+                                onResult(act, id, c);
                             }
                         });
                     } catch (Throwable t) {
@@ -114,15 +139,74 @@ public class UpdateDialog {
         }
     }
 
-    // ============================ JSON নামানো ============================
-    private static Config fetch() {
+    private static void onResult(Activity act, int id, Config c) {
+        try {
+            if (id != loopId || dead(act)) return;
+            if (c == null) return;          // ইন্টারনেট নেই বা লিংক নষ্ট: আগের অবস্থা যেমন ছিল তেমনই থাকবে
+            if (c.enabled) {
+                saveCache(act, c.raw);      // অফলাইনের জন্য সেভ
+                present(act, c);            // দেখাও অথবা লেখা আপডেট করো
+            } else {
+                clearCache(act);            // সেভ করা তথ্য মুছে ফেলো
+                remove();                   // ডায়ালগ সরাও
+            }
+        } catch (Throwable t) {
+        }
+    }
+
+    private static void scheduleLoop(final Activity act, final int id) {
+        if (POLL_SECONDS <= 0) return;
+        H.postDelayed(new Runnable() {
+            public void run() {
+                if (id != loopId || dead(act)) return;
+                checkNow(act, id);
+                H.postDelayed(this, POLL_SECONDS * 1000L);
+            }
+        }, POLL_SECONDS * 1000L);
+    }
+
+    private static boolean dead(Activity act) {
+        if (act.isFinishing()) return true;
+        return Build.VERSION.SDK_INT >= 17 && act.isDestroyed();
+    }
+
+    // ============================ সেভ করা তথ্য (অফলাইন সিস্টেম) ============================
+    private static SharedPreferences prefs(Context c) {
+        return c.getApplicationContext().getSharedPreferences(PREFS, 0);
+    }
+
+    private static void saveCache(Context c, String raw) {
+        try {
+            prefs(c).edit().putString(KEY_CACHE, raw).apply();
+        } catch (Throwable t) {
+        }
+    }
+
+    private static void clearCache(Context c) {
+        try {
+            prefs(c).edit().remove(KEY_CACHE).apply();
+        } catch (Throwable t) {
+        }
+    }
+
+    private static Config loadCache(Context c) {
+        try {
+            String raw = prefs(c).getString(KEY_CACHE, null);
+            return raw == null ? null : parse(raw);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    // ============================ JSON নামানো ও পড়া ============================
+    private static String fetchRaw() {
         HttpURLConnection con = null;
         try {
             con = (HttpURLConnection) new URL(CONTROL_URL).openConnection();
             con.setConnectTimeout(8000);
             con.setReadTimeout(8000);
             con.setUseCaches(false);
-            con.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) TKUpdateDialog");
+            con.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) PremiumOfficialTK");
             con.setRequestProperty("Cache-Control", "no-cache");
             con.setRequestProperty("Pragma", "no-cache");
             if (con.getResponseCode() != 200) return null;
@@ -137,9 +221,24 @@ public class UpdateDialog {
 
             String s = sb.toString().trim();
             if (s.length() > 0 && s.charAt(0) == '\uFEFF') s = s.substring(1).trim();
-            JSONObject j = new JSONObject(s);
+            return s.length() == 0 ? null : s;
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (con != null) {
+                try {
+                    con.disconnect();
+                } catch (Throwable t) {
+                }
+            }
+        }
+    }
 
+    private static Config parse(String s) {
+        try {
+            JSONObject j = new JSONObject(s);
             Config c = new Config();
+            c.raw = s;
             Object en = j.opt("enabled");
             c.enabled = (en instanceof Boolean) ? ((Boolean) en).booleanValue()
                     : "true".equalsIgnoreCase(String.valueOf(en));
@@ -154,13 +253,6 @@ public class UpdateDialog {
             return c;
         } catch (Throwable t) {
             return null;
-        } finally {
-            if (con != null) {
-                try {
-                    con.disconnect();
-                } catch (Throwable t) {
-                }
-            }
         }
     }
 
@@ -174,13 +266,90 @@ public class UpdateDialog {
         }
     }
 
-    // ============================ ডায়ালগ বানানো ============================
-    private static void build(final Activity act, final Config cfg) {
+    // ============================ ডায়ালগ দেখানো / সরানো ============================
+    private static void present(final Activity act, final Config cfg) {
+        act.runOnUiThread(new Runnable() {
+            public void run() {
+                try {
+                    if (dead(act)) return;
+                    if (current != null && current.isShowing() && currentAct == act && ui != null) {
+                        ui.apply(cfg);          // আগে থেকেই দেখাচ্ছে: শুধু লেখা বদলাও
+                        return;
+                    }
+                    try {
+                        if (current != null && current.isShowing()) current.dismiss();
+                    } catch (Throwable t) {
+                    }
+                    build(act, cfg);
+                } catch (Throwable t) {
+                }
+            }
+        });
+    }
+
+    private static void remove() {
+        final Dialog d = current;
+        Ui u = ui;
+        current = null;
+        currentAct = null;
+        ui = null;
+        if (d == null) return;
         try {
-            if (current != null && current.isShowing()) current.dismiss();
+            if (!d.isShowing()) return;
+            if (u != null) {
+                u.root.animate().alpha(0f).scaleX(0.9f).scaleY(0.9f).setDuration(260)
+                        .withEndAction(new Runnable() {
+                            public void run() {
+                                try {
+                                    d.dismiss();
+                                } catch (Throwable t) {
+                                }
+                            }
+                        }).start();
+            } else {
+                d.dismiss();
+            }
         } catch (Throwable t) {
         }
+    }
 
+    // ============================ ডায়ালগের ভেতরের অংশগুলো ============================
+    private static class Pill {
+        LinearLayout box;
+        TextView label, value;
+    }
+
+    private static class Ui {
+        GlowFrame root;
+        TextView title, msg, btnText, footer;
+        Pill cur, nw;
+        volatile String url = "";
+        String curVer = "1.0";
+
+        void apply(Config c) {
+            title.setText(c.title);
+            msg.setText(c.message);
+            btnText.setText(c.button);
+            url = c.url;
+            cur.label.setText(c.curLabel);
+            cur.value.setText("v" + stripV(curVer));
+            if (c.latest.length() > 0) {
+                nw.box.setVisibility(View.VISIBLE);
+                nw.label.setText(c.newLabel);
+                nw.value.setText("v" + stripV(c.latest));
+            } else {
+                nw.box.setVisibility(View.GONE);
+            }
+            if (c.footer.length() > 0) {
+                footer.setText(c.footer);
+                footer.setVisibility(View.VISIBLE);
+            } else {
+                footer.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private static void build(final Activity act, final Config cfg) {
         PackageManager pm = act.getPackageManager();
         String appName = "";
         String curVer = "1.0";
@@ -201,14 +370,18 @@ public class UpdateDialog {
 
         final Dialog d = new Dialog(act);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        d.setCancelable(false);
-        d.setCanceledOnTouchOutside(false);
+        d.setCancelable(false);                 // ব্যাক চাপলে বন্ধ হবে না
+        d.setCanceledOnTouchOutside(false);     // বাইরে চাপলে বন্ধ হবে না
+
+        final Ui u = new Ui();
+        u.curVer = curVer;
 
         // ---------- মূল বক্স ----------
         final GlowFrame root = new GlowFrame(act,
                 new int[]{WHITE, T_WHITE, T_GREEN, GREEN, T_GREEN, T_WHITE, WHITE},
                 BG_TOP, BG_BOTTOM,
                 dpf(act, 26), dpf(act, 1.6f), dpf(act, 11), dpf(act, 3), 7000, true, false);
+        u.root = root;
         int pad = dp(act, 11 + 16);
         root.setPadding(pad, pad, pad, pad);
 
@@ -218,7 +391,7 @@ public class UpdateDialog {
         root.addView(col, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // ---------- অ্যাপের লোগো (আসে, বাউন্স করে, চলে যায়, আবার আসে) ----------
+        // ---------- অ্যাপের লোগো ----------
         IconStage stage = new IconStage(act, appIcon);
         col.addView(stage, new LinearLayout.LayoutParams(dp(act, 120), dp(act, 100)));
 
@@ -235,18 +408,19 @@ public class UpdateDialog {
         LinearLayout pills = new LinearLayout(act);
         pills.setOrientation(LinearLayout.HORIZONTAL);
         pills.setGravity(Gravity.CENTER);
-        pills.addView(pill(act, cfg.curLabel, "v" + stripV(curVer), WHITE));
-        if (cfg.latest.length() > 0) {
-            View gap = new View(act);
-            pills.addView(gap, new LinearLayout.LayoutParams(dp(act, 8), 1));
-            pills.addView(pill(act, cfg.newLabel, "v" + stripV(cfg.latest), GREEN));
-        }
+        u.cur = makePill(act, WHITE);
+        u.nw = makePill(act, GREEN);
+        pills.addView(u.cur.box);
+        LinearLayout.LayoutParams nwLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nwLp.leftMargin = dp(act, 8);
+        pills.addView(u.nw.box, nwLp);
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         pLp.topMargin = dp(act, 10);
         col.addView(pills, pLp);
 
-        // ---------- ডিভাইডার (ট্রান্সপারেন্ট - সবুজ - ট্রান্সপারেন্ট) ----------
+        // ---------- ডিভাইডার ----------
         View divider = new View(act);
         divider.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{T_GREEN, GREEN, T_GREEN}));
@@ -257,20 +431,21 @@ public class UpdateDialog {
         col.addView(divider, dvLp);
 
         // ---------- টাইটেল ----------
-        TextView title = text(act, cfg.title, 20, WHITE);
+        TextView title = text(act, "", 20, WHITE);
         title.setLetterSpacing(0.06f);
         title.setGravity(Gravity.CENTER);
+        u.title = title;
         col.addView(title);
 
         // ---------- মেসেজ (বড় হলে স্ক্রল করে) ----------
         MaxScroll sv = new MaxScroll(act, dp(act, 150));
         sv.setVerticalScrollBarEnabled(false);
         TextView msg = new TextView(act);
-        msg.setText(cfg.message);
         msg.setTextSize(14);
         msg.setTextColor(TEXT_DIM);
         msg.setGravity(Gravity.CENTER);
         msg.setLineSpacing(0f, 1.2f);
+        u.msg = msg;
         sv.addView(msg, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
@@ -279,27 +454,28 @@ public class UpdateDialog {
         col.addView(sv, mLp);
 
         // ---------- UPDATE বাটন ----------
-        final String url = cfg.url;
         GlowFrame btn = new GlowFrame(act,
                 new int[]{WHITE, T_WHITE, WHITE},
-                0xFF00E676, 0xFF00B85C,
+                0xFF9CFFC8, 0xFF52E69E,
                 dpf(act, 16), dpf(act, 1.4f), dpf(act, 7), dpf(act, 1.6f), 2800, false, true);
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
-        row.addView(new IconView(act, IconView.DOWNLOAD, 0xFF03140B),
+        row.addView(new IconView(act, BTN_TEXT),
                 new LinearLayout.LayoutParams(dp(act, 20), dp(act, 20)));
-        TextView bt = text(act, cfg.button, 14, 0xFF03140B);
+        TextView bt = text(act, "", 14, BTN_TEXT);
         bt.setLetterSpacing(0.1f);
         bt.setPadding(dp(act, 8), 0, 0, 0);
+        u.btnText = bt;
         row.addView(bt);
         btn.addView(row, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         btn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 try {
-                    if (url.length() == 0) return;
-                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    String link = u.url;
+                    if (link == null || link.length() == 0) return;
+                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     act.startActivity(i);
                 } catch (Throwable t) {
@@ -313,14 +489,15 @@ public class UpdateDialog {
         col.addView(btn, bLp);
 
         // ---------- ফুটার ----------
-        if (cfg.footer.length() > 0) {
-            TextView ft = text(act, cfg.footer, 11, 0xFF7C8A83);
-            ft.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            fLp.topMargin = dp(act, 4);
-            col.addView(ft, fLp);
-        }
+        TextView ft = text(act, "", 11, 0xFF7F9188);
+        ft.setGravity(Gravity.CENTER);
+        u.footer = ft;
+        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fLp.topMargin = dp(act, 4);
+        col.addView(ft, fLp);
+
+        u.apply(cfg);
 
         // ---------- দেখানো ----------
         d.setContentView(root);
@@ -331,6 +508,8 @@ public class UpdateDialog {
         root.setScaleY(0.86f);
         d.show();
         current = d;
+        currentAct = act;
+        ui = u;
         if (w != null) {
             int sw = act.getResources().getDisplayMetrics().widthPixels;
             int width = Math.min((int) (sw * 0.95f), dp(act, 440));
@@ -346,22 +525,26 @@ public class UpdateDialog {
         return v;
     }
 
-    private static LinearLayout pill(Context c, String label, String value, int valueColor) {
-        LinearLayout p = new LinearLayout(c);
-        p.setOrientation(LinearLayout.HORIZONTAL);
-        p.setGravity(Gravity.CENTER_VERTICAL);
-        p.setPadding(dp(c, 10), dp(c, 5), dp(c, 10), dp(c, 5));
+    private static Pill makePill(Context c, int valueColor) {
+        Pill p = new Pill();
+        LinearLayout b = new LinearLayout(c);
+        b.setOrientation(LinearLayout.HORIZONTAL);
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setPadding(dp(c, 10), dp(c, 5), dp(c, 10), dp(c, 5));
         GradientDrawable g = new GradientDrawable();
         g.setColor(0x14FFFFFF);
         g.setCornerRadius(dpf(c, 14));
         g.setStroke(dp(c, 1), 0x33FFFFFF);
-        p.setBackground(g);
-        TextView l = text(c, label, 10, 0xFF8FA098);
+        b.setBackground(g);
+        TextView l = text(c, "", 10, 0xFF93A89C);
         l.setLetterSpacing(0.12f);
-        TextView v = text(c, value, 12, valueColor);
+        TextView v = text(c, "", 12, valueColor);
         v.setPadding(dp(c, 6), 0, 0, 0);
-        p.addView(l);
-        p.addView(v);
+        b.addView(l);
+        b.addView(v);
+        p.box = b;
+        p.label = l;
+        p.value = v;
         return p;
     }
 
@@ -476,7 +659,7 @@ public class UpdateDialog {
 
         private void apply(float f) {
             float ty, a, s;
-            if (f < 0.22f) {                                   // নিচে নেমে এসে বাউন্স
+            if (f < 0.22f) {                                   // উপর থেকে নেমে এসে বাউন্স
                 float p = f / 0.22f;
                 float b = bounce.getInterpolation(p);
                 ty = -(1f - b) * travel;
@@ -518,11 +701,13 @@ public class UpdateDialog {
 
     // ============================ ঘুরতে থাকা সাদা-সবুজ বর্ডার + গ্লো + ভেতরের অ্যানিমেশন ============================
     static class GlowFrame extends FrameLayout {
+        private static final int SPARKS = 14;
         private final Paint fillP = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint strokeP = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glowP = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint blobP = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint shineP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sparkP = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private final Path clip = new Path();
         private final Matrix mx = new Matrix();
@@ -531,6 +716,10 @@ public class UpdateDialog {
         private float[] blobR;
         private LinearGradient shine;
         private float shineW;
+        private float[] sx = new float[SPARKS];
+        private float[] sr = new float[SPARKS];
+        private float[] so = new float[SPARKS];
+        private int[] sk = new int[SPARKS];
         private ValueAnimator anim;
         private float phase = 0f;
 
@@ -557,6 +746,7 @@ public class UpdateDialog {
             fillP.setStyle(Paint.Style.FILL);
             blobP.setStyle(Paint.Style.FILL);
             shineP.setStyle(Paint.Style.FILL);
+            sparkP.setStyle(Paint.Style.FILL);
             strokeP.setStyle(Paint.Style.STROKE);
             strokeP.setStrokeWidth(strokeW);
             glowP.setStyle(Paint.Style.STROKE);
@@ -580,6 +770,14 @@ public class UpdateDialog {
                     new RadialGradient(0, 0, blobR[1], withAlpha(WHITE, 34), withAlpha(WHITE, 0), Shader.TileMode.CLAMP),
                     new RadialGradient(0, 0, blobR[2], withAlpha(GREEN, 44), withAlpha(GREEN, 0), Shader.TileMode.CLAMP)
             };
+
+            Random rnd = new Random(7);
+            for (int i = 0; i < SPARKS; i++) {
+                sx[i] = rect.left + rnd.nextFloat() * rect.width();
+                sr[i] = dpf(getContext(), 1f + rnd.nextFloat() * 1.4f);
+                sk[i] = 1 + rnd.nextInt(3);
+                so[i] = rnd.nextFloat();
+            }
 
             shineW = rect.width() * 0.35f;
             shine = new LinearGradient(0, 0, shineW, 0,
@@ -621,6 +819,7 @@ public class UpdateDialog {
             if (blobsOn) {
                 c.save();
                 c.clipPath(clip);
+                // ভাসমান ঝাপসা আলো
                 double a = phase * 2 * Math.PI;
                 int[] mult = {1, -1, 2};
                 for (int i = 0; i < 3; i++) {
@@ -632,6 +831,15 @@ public class UpdateDialog {
                     blobP.setShader(blobs[i]);
                     c.drawCircle(0, 0, blobR[i], blobP);
                     c.restore();
+                }
+                // উপরে উঠতে থাকা ছোট ঝিকমিক কণা
+                for (int i = 0; i < SPARKS; i++) {
+                    float t = (phase * sk[i] + so[i]) % 1f;
+                    float y = rect.bottom - t * rect.height();
+                    float x = sx[i] + (float) Math.sin(t * 2 * Math.PI * 2 + i) * dpf(getContext(), 6);
+                    sparkP.setColor(i % 2 == 0 ? WHITE : GREEN);
+                    sparkP.setAlpha((int) (255 * 0.6f * Math.sin(Math.PI * t)));
+                    c.drawCircle(x, y, sr[i], sparkP);
                 }
                 c.restore();
             }
@@ -657,15 +865,12 @@ public class UpdateDialog {
         }
     }
 
-    // ============================ আইকন (ডাউনলোড) ============================
+    // ============================ ডাউনলোড আইকন ============================
     static class IconView extends View {
-        static final int DOWNLOAD = 1;
-        private final int type;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        IconView(Context c, int type, int color) {
+        IconView(Context c, int color) {
             super(c);
-            this.type = type;
             p.setColor(color);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(dpf(c, 2.2f));
