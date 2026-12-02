@@ -1,8 +1,13 @@
 # TK Studio Android Project
 
-Kotlin + Jetpack Compose Android application.
+GitHub Actions release APK workflow: `.github/workflows/build-apk.yml`.
 
-## GitHub CI
-The `.github/workflows/android-ci.yml` workflow automatically runs tests, lint, Debug APK build, Release APK build, APK signature verification, and uploads the APK artifacts. See `GITHUB_AUTO_BUILD_GUIDE_BN.md` for Bengali setup instructions and persistent release-signing secrets.
+- JDK 17
+- Gradle 8.13
+- Android SDK 36 / Build Tools 36.0.0
+- Release APK signed with v1, v2 and v3 schemes (configured in app/build.gradle.kts)
+- Artifact: `tk-studio-release-apk`
 
-Toolchain pinned for CI: JDK 17, Gradle 8.13, Android Gradle Plugin 8.13.2, Kotlin 2.2.21, KSP 2.2.21-2.0.4, Android SDK 36.
+See `GITHUB_AUTO_BUILD_GUIDE_BN.md` for repository replacement steps and persistent signing secrets.
+
+Note: the workflow has not been executed on a GitHub-hosted runner from this environment. First-run success is not guaranteed until Actions completes.

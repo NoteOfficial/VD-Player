@@ -1,27 +1,30 @@
-# TK Studio — GitHub Auto Build Guide (বাংলা)
+# TK Studio — GitHub Auto Build (বাংলা)
 
-## কীভাবে কাজ করবে
-- `push`, Pull Request এবং `workflow_dispatch`—তিন ক্ষেত্রেই GitHub Actions চলবে।
-- JDK 17 + Gradle 8.13 + Android SDK 36 ব্যবহার হবে।
-- প্রথমে Unit Test ও Lint, তারপর Debug এবং Release APK তৈরি হবে।
-- APK-তে Android signing scheme v1, v2 এবং v3 enable করা আছে। এগুলো APK-এর signing scheme; v1/v2/v3 নামে আলাদা APK version নয়।
-- সফল হলে Actions → Artifacts থেকে `tk-studio-apks` ডাউনলোড করা যাবে।
+## গুরুত্বপূর্ণ: পুরোনো Workflow সরান
 
-## স্থায়ী Release signing (গুরুত্বপূর্ণ)
-GitHub Repository → Settings → Secrets and variables → Actions → New repository secret-এ নিচের চারটি Secret যোগ করুন:
+GitHub Actions-এ আগের রান `build-apk.yml` এবং Gradle `9.3.1` দেখাচ্ছিল। এই ZIP-এ একটিমাত্র Workflow রাখা হয়েছে: `.github/workflows/build-apk.yml`; এটি Gradle `8.13` ব্যবহার করে।
 
-1. `ANDROID_KEYSTORE_BASE64` — আপনার release `.jks` ফাইলের Base64 text
-2. `ANDROID_KEYSTORE_PASSWORD` — keystore password
-3. `ANDROID_KEY_ALIAS` — key alias
-4. `ANDROID_KEY_PASSWORD` — key password
+1. ZIP Extract করুন।
+2. GitHub repository-তে পুরোনো ফাইলগুলোর সঙ্গে merge করবেন না। পুরোনো repository content সরিয়ে এই ZIP-এর সম্পূর্ণ content repository root-এ upload/commit করুন।
+3. বিশেষ করে `.github/workflows/`-এ `build-apk.yml` ছাড়া অন্য পুরোনো Android build workflow রাখবেন না। `android-ci.yml` বা অন্য পুরোনো workflow থাকলে delete করুন।
+4. Commit & push করুন। Actions-এ `Build TK Studio APK` workflow চলবে।
+5. সফল হলে Actions run-এর Artifacts থেকে `tk-studio-release-apk` ডাউনলোড করুন।
 
-Secret না থাকলে Workflow সাময়িক CI key তৈরি করে Release APK sign করবে। ওই সাময়িক key দিয়ে তৈরি APK ভবিষ্যতের Release APK দিয়ে update করা যাবে না। Play Store/production update-এর জন্য স্থায়ী একই keystore ব্যবহার আবশ্যক। Keystore এবং password কখনো GitHub repository-তে commit করবেন না।
+## Signing
 
-## Build চালানো
-1. ZIP Extract করে সব ফাইল repository root-এ রাখুন।
-2. Commit ও Push করুন।
-3. GitHub → Actions → `TK Studio Android Auto Build` খুলুন।
-4. সব ধাপ সবুজ হলে run-এর Artifacts থেকে `tk-studio-apks` ডাউনলোড করুন।
+Secrets configure না থাকলে CI প্রতিবার temporary keystore বানাবে। এতে APK build এবং v1/v2/v3 signature verification হবে, কিন্তু প্রতিবার signing identity আলাদা হবে; আগের APK-এর উপর update ইনস্টল নাও হতে পারে। স্থায়ী update signing-এর জন্য Repository → Settings → Secrets and variables → Actions-এ এই চারটি secret যোগ করুন:
 
-## ব্যর্থ হলে
-Actions run খুলে `Run unit tests and lint` বা `Build Debug and Release APKs` ধাপের প্রথম `What went wrong` অংশ কপি করুন। শুধু শেষের `BUILD FAILED` লাইন যথেষ্ট নয়।
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+
+Keystore তৈরি করে নিরাপদে সংরক্ষণ করুন; হারালে একই signing identity দিয়ে ভবিষ্যৎ update দেওয়া যাবে না।
+
+## Test/Lint
+
+এই workflow-তে release APK build-কে আগে গুরুত্ব দেওয়া হয়েছে। Unit test ও lint APK build gate-এর অংশ নয়; এগুলো আলাদা করে স্থানীয়ভাবে চালানো উচিত। Build ব্যর্থ হলে `tk-studio-gradle-diagnostics` artifact থাকলে সেটি ডাউনলোড করে পরীক্ষা করুন।
+
+## সতর্কতা
+
+Workflow ও Gradle configuration সংশোধন করা হয়েছে; এই পরিবেশে GitHub-hosted runner-এ remote build চালানো হয়নি। তাই GitHub Actions-এ প্রথম run সফল না হওয়া পর্যন্ত APK build নিশ্চিত বলা যাবে না।
