@@ -1,18 +1,23 @@
-# Remote Update Dialog Kit (Java)
+# TK Studio
 
-This is a transparent starter Android project for integrating a remote-configured update notice into **your own app**.
+Android Studio / GitHub Actions project for TK Studio.
 
-## Build
-- Use JDK 17.
-- Push the repository to GitHub.
-- Actions runs the Android build and uploads `app-debug.apk` as an artifact.
-- This starter intentionally outputs an APK, not a standalone injected DEX.
+## GitHub Actions — automatic APK build
 
-## Config
-Edit `app/src/main/assets/remote_config.json` or host a JSON document over HTTPS. Keep `enabled` false until you configure a valid URL and update package behavior.
+The workflow is located at `.github/workflows/android-ci.yml`. It runs on pushes to any branch, pull requests, and manual dispatch.
 
-## Integration notes
-Use a normal app/library integration in your own app. This starter does not include a stealth hook, code injection, or standalone DEX injector. Android's package installer requires user confirmation for ordinary apps.
+It installs JDK 21, Android SDK API 36/36.1, Build Tools 36.0.0 and Gradle 9.3.1, then compiles Kotlin, runs JVM/Robolectric tests, builds and verifies a Debug APK.
 
-## GitHub Actions
-Workflow: `.github/workflows/android-build.yml`.
+After a successful run, download `tk-studio-debug-apk` from the run's **Artifacts** section in GitHub Actions. Extract it to get `app-debug.apk`.
+
+See [GITHUB_AUTO_BUILD_GUIDE_BN.md](GITHUB_AUTO_BUILD_GUIDE_BN.md) for Bengali setup instructions.
+
+## Important
+
+This ZIP does not include `gradlew` or `gradle/wrapper/gradle-wrapper.jar`. The GitHub workflow therefore installs Gradle 9.3.1 directly and runs `gradle ...`; do not use `./gradlew` unless a valid Gradle Wrapper is added.
+
+The workflow builds a debug APK. A production release APK requires your own signing keystore and GitHub Actions secrets; never commit a private keystore or passwords.
+
+## Open locally
+
+Open the extracted project root in Android Studio. The project uses Kotlin and Jetpack Compose.
