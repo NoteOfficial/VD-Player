@@ -10,7 +10,8 @@ plugins {
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  // Stable Android SDK API level supported by the pinned AGP 8.13 toolchain.
+  compileSdk = 36
 
   defaultConfig {
     applicationId = "com.tkofficial.tkstudio"
@@ -26,11 +27,16 @@ android {
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+      // CI supplies a dedicated keystore through environment variables. For local builds,
+      // fall back to the generated Android debug keystore so assembleRelease is reproducible.
+      val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: "${rootDir}/debug.keystore"
       storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "android"
+      keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "androiddebugkey"
+      keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: "android"
+      enableV1Signing = true
+      enableV2Signing = true
+      enableV3Signing = true
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")

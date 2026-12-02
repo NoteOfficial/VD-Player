@@ -1,124 +1,141 @@
-name: TK Studio Android CI
+name: TK Studio Android Auto Build
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - "**"
+    branches: ["**"]
   pull_request:
-    branches:
-      - "**"
+    branches: ["**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: tk-studio-${{ github.workflow }}-${{ github.ref }}
+  group: tk-studio-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   android-build:
-    name: Compile, test and build APK
+    name: Test, Build and Sign APK (v1 + v2 + v3)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-
     steps:
-      - name: Checkout source
+      - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Set up JDK 21
+      - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "17"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install required Android SDK packages
+      - name: Install Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-36" \
-            "platforms;android-36.1" \
-            "build-tools;36.0.0"
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager --list_installed
 
-      # This project currently has no gradlew script or gradle-wrapper.jar.
-      # Install the exact Gradle version declared in gradle/wrapper/gradle-wrapper.properties.
-      - name: Set up Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@v6
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: "9.3.1"
+          gradle-version: "8.13"
           cache-provider: basic
 
-      - name: Prepare build-only local files
+      - name: Prepare environment and signing key
         shell: bash
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           test -f .env.example
-          if ! keytool -list -keystore debug.keystore -storepass android >/dev/null 2>&1; then
-            rm -f debug.keystore
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "${SIGNING_KEY_BASE64:-}" ] && [ -n "${SIGNING_STORE_PASSWORD:-}" ] && [ -n "${SIGNING_KEY_ALIAS:-}" ] && [ -n "${SIGNING_KEY_PASSWORD:-}" ]; then
+            printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/release-keystore.jks"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/release-keystore.jks"
+              echo "ANDROID_KEYSTORE_PASSWORD=$SIGNING_STORE_PASSWORD"
+              echo "ANDROID_KEY_ALIAS=$SIGNING_KEY_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=$SIGNING_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Using persistent GitHub Actions signing key."
+          else
+            echo "GitHub signing secrets not complete; generating temporary CI signing key."
+            STORE_PASS="$(openssl rand -hex 16)"
+            KEY_PASS="$(openssl rand -hex 16)"
+            keytool -genkeypair -v -keystore "$GITHUB_WORKSPACE/release-keystore.jks" \
+              -storepass "$STORE_PASS" -alias tkstudio-ci -keypass "$KEY_PASS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=TK Studio CI,O=TK OFFICIAL,C=BD"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/release-keystore.jks"
+              echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASS"
+              echo "ANDROID_KEY_ALIAS=tkstudio-ci"
+              echo "ANDROID_KEY_PASSWORD=$KEY_PASS"
+            } >> "$GITHUB_ENV"
+            echo "::warning::Temporary signing key used. Configure the four ANDROID_KEYSTORE_* GitHub secrets to keep the same signing identity between releases."
           fi
 
-      - name: Verify Gradle and Android configuration
+      - name: Verify toolchain
         run: |
+          java -version
           gradle --version
-          test -d "$ANDROID_HOME/platforms/android-36.1"
+          test -d "$ANDROID_HOME/platforms/android-36"
           test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
 
-      - name: Compile, run tests and assemble Debug APK
-        shell: bash
-        run: |
-          set -o pipefail
-          gradle \
-            :app:compileDebugKotlin \
-            :app:testDebugUnitTest \
-            :app:assembleDebug \
-            --no-configuration-cache \
-            --stacktrace \
-            --console=plain \
-            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
-            -Dorg.gradle.workers.max=2
-
-      - name: Verify APK signature and alignment
+      - name: Run unit tests and lint
         shell: bash
         run: |
           set -euo pipefail
-          APK_FILE="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK_FILE"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK_FILE"
-          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK_FILE"
-          sha256sum "$APK_FILE"
-          ls -lh "$APK_FILE"
+          gradle :app:testDebugUnitTest :app:lintDebug \
+            --no-daemon --no-configuration-cache --stacktrace --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.workers.max=2
 
-      - name: Upload installable Debug APK
+      - name: Build Debug and Release APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:assembleDebug :app:assembleRelease \
+            --no-daemon --no-configuration-cache --stacktrace --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.workers.max=2
+
+      - name: Verify APK signatures and alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          for APK in app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk; do
+            test -s "$APK"
+            echo "Checking $APK"
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+            "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
+            sha256sum "$APK"
+          done
+
+      - name: Upload installable APK artifacts
         uses: actions/upload-artifact@v6
         with:
-          name: tk-studio-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: tk-studio-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
-      - name: Upload test reports (even if build fails)
+      - name: Upload test and lint reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: tk-studio-test-reports
+          name: tk-studio-build-reports
           path: |
-            app/build/reports/tests/
+            app/build/reports/
             app/build/test-results/
           if-no-files-found: warn
           retention-days: 14

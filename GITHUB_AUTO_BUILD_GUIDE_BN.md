@@ -1,46 +1,27 @@
-# TK Studio — GitHub Auto Build (বাংলা)
+# TK Studio — GitHub Auto Build Guide (বাংলা)
 
-## কীভাবে অটোমেটিক APK তৈরি হবে
+## কীভাবে কাজ করবে
+- `push`, Pull Request এবং `workflow_dispatch`—তিন ক্ষেত্রেই GitHub Actions চলবে।
+- JDK 17 + Gradle 8.13 + Android SDK 36 ব্যবহার হবে।
+- প্রথমে Unit Test ও Lint, তারপর Debug এবং Release APK তৈরি হবে।
+- APK-তে Android signing scheme v1, v2 এবং v3 enable করা আছে। এগুলো APK-এর signing scheme; v1/v2/v3 নামে আলাদা APK version নয়।
+- সফল হলে Actions → Artifacts থেকে `tk-studio-apks` ডাউনলোড করা যাবে।
 
-এই প্রজেক্টে GitHub Actions workflow আছে:
+## স্থায়ী Release signing (গুরুত্বপূর্ণ)
+GitHub Repository → Settings → Secrets and variables → Actions → New repository secret-এ নিচের চারটি Secret যোগ করুন:
 
-`.github/workflows/android-ci.yml`
+1. `ANDROID_KEYSTORE_BASE64` — আপনার release `.jks` ফাইলের Base64 text
+2. `ANDROID_KEYSTORE_PASSWORD` — keystore password
+3. `ANDROID_KEY_ALIAS` — key alias
+4. `ANDROID_KEY_PASSWORD` — key password
 
-এখন যেকোনো branch-এ `push` বা Pull Request হলে workflow চলবে। GitHub-এর **Actions** tab থেকে `TK Studio Android CI` চালু হয়েছে কি না দেখা যাবে। চাইলে `Run workflow` দিয়েও ম্যানুয়ালি চালানো যাবে।
+Secret না থাকলে Workflow সাময়িক CI key তৈরি করে Release APK sign করবে। ওই সাময়িক key দিয়ে তৈরি APK ভবিষ্যতের Release APK দিয়ে update করা যাবে না। Play Store/production update-এর জন্য স্থায়ী একই keystore ব্যবহার আবশ্যক। Keystore এবং password কখনো GitHub repository-তে commit করবেন না।
 
-## Workflow কী করে
+## Build চালানো
+1. ZIP Extract করে সব ফাইল repository root-এ রাখুন।
+2. Commit ও Push করুন।
+3. GitHub → Actions → `TK Studio Android Auto Build` খুলুন।
+4. সব ধাপ সবুজ হলে run-এর Artifacts থেকে `tk-studio-apks` ডাউনলোড করুন।
 
-1. JDK 21 সেটআপ করে।
-2. Android SDK এবং প্রয়োজনীয় API 36 / 36.1 ও Build Tools 36.0.0 ইনস্টল করে। SDK ইনস্টল ব্যর্থ হলে workflow আর চুপচাপ এগোবে না; স্পষ্টভাবে fail করবে।
-3. Gradle 9.3.1 সেটআপ করে।
-4. CI-এর জন্য অস্থায়ী debug keystore তৈরি করে (এটি আপনার ব্যক্তিগত release key নয়)।
-5. Kotlin compile, JVM/Robolectric unit test এবং Debug APK build চালায়।
-6. APK signature ও 4-byte alignment যাচাই করে।
-7. `tk-studio-debug-apk` নামে installable APK artifact আপলোড করে। Test report আলাদা artifact-এ থাকবে।
-
-## APK কোথায় পাবেন
-
-Build সফল হলে:
-
-1. GitHub repository → **Actions**
-2. সফল `TK Studio Android CI` run খুলুন
-3. পেজের নিচে **Artifacts** থেকে `tk-studio-debug-apk` ডাউনলোড করুন
-4. ZIP extract করে `app-debug.apk` ফোনে ইনস্টল করুন
-
-## প্রথমবার GitHub-এ আপলোড
-
-প্রজেক্টের ZIP extract করে ফোল্ডারের ভেতরের ফাইলগুলো repository-র root-এ রাখুন। `.github/workflows/android-ci.yml` যেন ঠিক ওই path-এ থাকে; তার আগে আরেকটি অতিরিক্ত parent folder যেন না থাকে।
-
-তারপর `main`, `master` অথবা অন্য যেকোনো branch-এ push করুন। এখন workflow সব branch-এর push-এ trigger হবে।
-
-## Release APK সম্পর্কে
-
-এই workflow স্বয়ংক্রিয়ভাবে **Debug APK** বানায়। Play Store বা production release-এর জন্য নিজের upload keystore এবং GitHub Actions Secrets (`KEYSTORE_PATH`/keystore file, `STORE_PASSWORD`, `KEY_PASSWORD`) আলাদাভাবে নিরাপদে configure করতে হবে। Debug keystore-কে release signing key হিসেবে ব্যবহার করবেন না।
-
-## Build fail হলে
-
-Actions → failed run → লাল চিহ্নযুক্ত step খুলে error log দেখুন। `Compile, run tests and assemble Debug APK` step-এর প্রথম `* What went wrong:` বা `e:` error-টাই সাধারণত মূল কারণ। সেই log কপি করে দিলে নির্দিষ্ট Kotlin/Gradle error ঠিক করা যাবে।
-
-## গুরুত্বপূর্ণ প্রকল্প-তথ্য
-
-বর্তমান ZIP-এ `gradlew` এবং `gradle/wrapper/gradle-wrapper.jar` নেই। তাই workflow ইচ্ছাকৃতভাবে `gradle/actions/setup-gradle` দিয়ে Gradle 9.3.1 ইনস্টল করে `gradle` কমান্ড চালায়; `./gradlew` চালায় না। স্থানীয় কম্পিউটারে wrapper ছাড়া `./gradlew` চালালে কাজ করবে না।
+## ব্যর্থ হলে
+Actions run খুলে `Run unit tests and lint` বা `Build Debug and Release APKs` ধাপের প্রথম `What went wrong` অংশ কপি করুন। শুধু শেষের `BUILD FAILED` লাইন যথেষ্ট নয়।
