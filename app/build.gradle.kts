@@ -10,14 +10,14 @@ plugins {
 
 android {
   namespace = "com.example"
-  // Stable Android SDK API level supported by the pinned AGP 8.13 toolchain.
-  compileSdk = 36
+  compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
     applicationId = "com.tkofficial.tkstudio"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
+    // On GitHub Actions every run gets a higher versionCode so new builds install over old ones.
+    versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
     versionName = "0.6.8"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -27,16 +27,11 @@ android {
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
-      // CI supplies a dedicated keystore through environment variables. For local builds,
-      // fall back to the generated Android debug keystore so assembleRelease is reproducible.
-      val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: "${rootDir}/debug.keystore"
+      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
-      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "android"
-      keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "androiddebugkey"
-      keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: "android"
-      enableV1Signing = true
-      enableV2Signing = true
-      enableV3Signing = true
+      storePassword = System.getenv("STORE_PASSWORD")
+      keyAlias = "upload"
+      keyPassword = System.getenv("KEY_PASSWORD")
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -59,6 +54,17 @@ android {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
+    }
+    // Fast, installable build for real-device use: R8 + resource shrinking, not debuggable,
+    // signed with the debug keystore so it needs no secrets. Debug builds of Compose apps are
+    // noticeably slower, so use this variant (:app:assembleOptimized) when judging smoothness.
+    create("optimized") {
+      initWith(getByName("release"))
+      signingConfig = signingConfigs.getByName("debugConfig")
+      isDebuggable = false
+      isMinifyEnabled = true
+      isShrinkResources = true
+      matchingFallbacks += listOf("release")
     }
   }
   compileOptions {

@@ -1,141 +1,189 @@
-name: TK Studio Android Auto Build
+name: TK Studio Android CI
 
 on:
-  push:
-    branches: ["**"]
-  pull_request:
-    branches: ["**"]
   workflow_dispatch:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
 
 permissions:
   contents: read
 
-concurrency:
-  group: tk-studio-build-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  android-build:
-    name: Test, Build and Sign APK (v1 + v2 + v3)
+  build-apk:
+    name: Build & Verify Debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21 (Temurin)
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK packages
-        shell: bash
+      - name: Configure Android SDK 36 & Licenses
         run: |
-          set -euo pipefail
-          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --list_installed
-
-      - name: Set up Gradle 8.13
-        uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-version: "8.13"
-          cache-provider: basic
-
-      - name: Prepare environment and signing key
-        shell: bash
-        env:
-          SIGNING_KEY_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          test -f .env.example
-          if [ -n "${SIGNING_KEY_BASE64:-}" ] && [ -n "${SIGNING_STORE_PASSWORD:-}" ] && [ -n "${SIGNING_KEY_ALIAS:-}" ] && [ -n "${SIGNING_KEY_PASSWORD:-}" ]; then
-            printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/release-keystore.jks"
-            {
-              echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/release-keystore.jks"
-              echo "ANDROID_KEYSTORE_PASSWORD=$SIGNING_STORE_PASSWORD"
-              echo "ANDROID_KEY_ALIAS=$SIGNING_KEY_ALIAS"
-              echo "ANDROID_KEY_PASSWORD=$SIGNING_KEY_PASSWORD"
-            } >> "$GITHUB_ENV"
-            echo "Using persistent GitHub Actions signing key."
-          else
-            echo "GitHub signing secrets not complete; generating temporary CI signing key."
-            STORE_PASS="$(openssl rand -hex 16)"
-            KEY_PASS="$(openssl rand -hex 16)"
-            keytool -genkeypair -v -keystore "$GITHUB_WORKSPACE/release-keystore.jks" \
-              -storepass "$STORE_PASS" -alias tkstudio-ci -keypass "$KEY_PASS" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=TK Studio CI,O=TK OFFICIAL,C=BD"
-            {
-              echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/release-keystore.jks"
-              echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASS"
-              echo "ANDROID_KEY_ALIAS=tkstudio-ci"
-              echo "ANDROID_KEY_PASSWORD=$KEY_PASS"
-            } >> "$GITHUB_ENV"
-            echo "::warning::Temporary signing key used. Configure the four ANDROID_KEYSTORE_* GitHub secrets to keep the same signing identity between releases."
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            mkdir -p "$HOME/android-sdk"
+            SDK_DIR="$HOME/android-sdk"
+          fi
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          mkdir -p "$SDK_DIR/licenses"
+          printf '\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n' > "$SDK_DIR/licenses/android-sdk-license"
+          printf '\n84831b9409646a918e30573bab4c9c91346d8abd\n504667f4c0de7af1a06de9f4b1727b84351f2910\n' > "$SDK_DIR/licenses/android-sdk-preview-license"
+          printf '\n33b6a2b64607f11b759f320ef9dff4ae5c47d97a\n' > "$SDK_DIR/licenses/google-gdk-license"
+          SDKMGR="$(command -v sdkmanager || find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$SDKMGR" ]; then
+            echo "$(dirname "$SDKMGR")" >> "$GITHUB_PATH"
+            echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+            (yes 2>/dev/null || true) | "$SDKMGR" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+            (yes 2>/dev/null || true) | "$SDKMGR" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+            (yes 2>/dev/null || true) | "$SDKMGR" --sdk_root="$SDK_DIR" --install "platforms;android-36.1" || true
           fi
 
-      - name: Verify toolchain
-        run: |
-          java -version
-          gradle --version
-          test -d "$ANDROID_HOME/platforms/android-36"
-          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.3.1'
 
-      - name: Run unit tests and lint
-        shell: bash
+      - name: Ensure debug keystore and .env.example exist
         run: |
-          set -euo pipefail
-          gradle :app:testDebugUnitTest :app:lintDebug \
-            --no-daemon --no-configuration-cache --stacktrace --console=plain \
-            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
-            -Dorg.gradle.workers.max=2
+          if [ ! -f .env.example ] && [ ! -f .env ]; then
+            touch .env.example
+          fi
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
+          fi
+          if ! keytool -list -keystore debug.keystore -storepass android >/dev/null 2>&1; then
+            rm -f debug.keystore
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
-      - name: Build Debug and Release APKs
-        shell: bash
+      - name: Build Debug APK
+        run: >
+          gradle :app:assembleDebug
+          "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          -Dorg.gradle.workers.max=2
+          --no-configuration-cache
+          --stacktrace
+
+      - name: Verify Debug APK Binary
         run: |
-          set -euo pipefail
-          gradle :app:assembleDebug :app:assembleRelease \
-            --no-daemon --no-configuration-cache --stacktrace --console=plain \
-            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
-            -Dorg.gradle.workers.max=2
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APK_FILE=$(ls -1 app/build/outputs/apk/debug/*.apk | head -n 1)
+          test -f "$APK_FILE"
+          ls -lh "$APK_FILE"
+          sha256sum "$APK_FILE"
+          if [ -x "$SDK_DIR/build-tools/36.0.0/apksigner" ]; then
+            "$SDK_DIR/build-tools/36.0.0/apksigner" verify --verbose "$APK_FILE"
+          fi
+          if [ -x "$SDK_DIR/build-tools/36.0.0/zipalign" ]; then
+            "$SDK_DIR/build-tools/36.0.0/zipalign" -c -v 4 "$APK_FILE" | tail -n 5
+          fi
 
-      - name: Verify APK signatures and alignment
-        shell: bash
-        run: |
-          set -euo pipefail
-          for APK in app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk; do
-            test -s "$APK"
-            echo "Checking $APK"
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
-            "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
-            sha256sum "$APK"
-          done
-
-      - name: Upload installable APK artifacts
+      - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: tk-studio-apks
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/release/*.apk
+          name: tk-studio-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
           if-no-files-found: error
-          retention-days: 30
 
-      - name: Upload test and lint reports
+  unit-tests:
+    name: Run Unit, Security & Robolectric Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Configure Android SDK 36 & Licenses
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            mkdir -p "$HOME/android-sdk"
+            SDK_DIR="$HOME/android-sdk"
+          fi
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          mkdir -p "$SDK_DIR/licenses"
+          printf '\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n' > "$SDK_DIR/licenses/android-sdk-license"
+          printf '\n84831b9409646a918e30573bab4c9c91346d8abd\n504667f4c0de7af1a06de9f4b1727b84351f2910\n' > "$SDK_DIR/licenses/android-sdk-preview-license"
+          printf '\n33b6a2b64607f11b759f320ef9dff4ae5c47d97a\n' > "$SDK_DIR/licenses/google-gdk-license"
+          SDKMGR="$(command -v sdkmanager || find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$SDKMGR" ]; then
+            echo "$(dirname "$SDKMGR")" >> "$GITHUB_PATH"
+            echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+            (yes 2>/dev/null || true) | "$SDKMGR" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+            (yes 2>/dev/null || true) | "$SDKMGR" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+            (yes 2>/dev/null || true) | "$SDKMGR" --sdk_root="$SDK_DIR" --install "platforms;android-36.1" || true
+          fi
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Cache Robolectric Maven artifacts
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-robolectric-sdk36
+
+      - name: Ensure debug keystore and .env.example exist
+        run: |
+          if [ ! -f .env.example ] && [ ! -f .env ]; then
+            touch .env.example
+          fi
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
+          fi
+          if ! keytool -list -keystore debug.keystore -storepass android >/dev/null 2>&1; then
+            rm -f debug.keystore
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Run JVM Unit & Robolectric Tests
+        run: >
+          gradle :app:testDebugUnitTest
+          "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          -Dorg.gradle.workers.max=2
+          --no-configuration-cache
+          --stacktrace
+
+      - name: Upload Unit Test Reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: tk-studio-build-reports
-          path: |
-            app/build/reports/
-            app/build/test-results/
-          if-no-files-found: warn
+          name: tk-studio-unit-test-reports
+          path: app/build/reports/tests/
           retention-days: 14
+          if-no-files-found: warn

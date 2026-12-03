@@ -1,0 +1,111 @@
+name: TK Studio Auto Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main", "master" ]
+    paths-ignore:
+      - "**.md"
+      - "public/**"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tk-studio-auto-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-release:
+    name: Build optimized APK and publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Configure Android SDK 36 and licenses
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            mkdir -p "$HOME/android-sdk"
+            SDK_DIR="$HOME/android-sdk"
+          fi
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          mkdir -p "$SDK_DIR/licenses"
+          printf '\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n' > "$SDK_DIR/licenses/android-sdk-license"
+          printf '\n84831b9409646a918e30573bab4c9c91346d8abd\n504667f4c0de7af1a06de9f4b1727b84351f2910\n' > "$SDK_DIR/licenses/android-sdk-preview-license"
+          SDKMGR="$(command -v sdkmanager || find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$SDKMGR" ]; then
+            (yes 2>/dev/null || true) | "$SDKMGR" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+            (yes 2>/dev/null || true) | "$SDKMGR" --sdk_root="$SDK_DIR" --install "platforms;android-36.1" || true
+          fi
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Prepare debug keystore and .env.example
+        run: |
+          if [ ! -f .env.example ] && [ ! -f .env ]; then
+            touch .env.example
+          fi
+          if ! keytool -list -keystore debug.keystore -storepass android >/dev/null 2>&1; then
+            rm -f debug.keystore
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Build optimized APK
+        run: >
+          gradle :app:assembleOptimized
+          "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          -Dorg.gradle.workers.max=2
+          --no-configuration-cache
+          --stacktrace
+
+      - name: Verify APK
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APK_FILE=$(ls -1 app/build/outputs/apk/optimized/*.apk | head -n 1)
+          test -f "$APK_FILE"
+          cp "$APK_FILE" TK-Studio-build-${{ github.run_number }}.apk
+          ls -lh TK-Studio-build-${{ github.run_number }}.apk
+          sha256sum TK-Studio-build-${{ github.run_number }}.apk
+          if [ -x "$SDK_DIR/build-tools/36.0.0/apksigner" ]; then
+            "$SDK_DIR/build-tools/36.0.0/apksigner" verify --verbose "$APK_FILE"
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: tk-studio-optimized-apk
+          path: TK-Studio-build-${{ github.run_number }}.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" \
+            "TK-Studio-build-${{ github.run_number }}.apk" \
+            --title "TK Studio build ${{ github.run_number }}" \
+            --notes "Automatic build from commit ${{ github.sha }}" \
+            --target "${{ github.sha }}" \
+            --prerelease
