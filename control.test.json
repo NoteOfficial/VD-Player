@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "title": "Update Required",
+  "message": "Test mode: short timers.",
+  "update_url": "https://example.com/download",
+  "later_options": ["30s", "1m", "5m"],
+  "latest_version": "9.9.9",
+  "footer": "TK OFFICIAL"
+}
