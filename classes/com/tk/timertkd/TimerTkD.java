@@ -824,8 +824,20 @@ public final class TimerTkD {
         final float[] sspd = new float[18];
         LinearGradient bgG;
         int gTop, gBot, gH;
-        final Bitmap eagle;
-        final Paint ep = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Path featherP = new Path();
+        final Path bodyP = new Path();
+        final Path scaleP = new Path();
+        final Path beakUp = new Path();
+        final Path beakLow = new Path();
+        final LinearGradient shA;
+        final LinearGradient shB;
+        final LinearGradient shC;
+        final LinearGradient shT;
+        final LinearGradient bodyG2;
+        final LinearGradient beakG;
+        final RadialGradient chestG;
+        final RadialGradient neckG;
+        final RadialGradient headG;
         final RadialGradient fireY;
         final RadialGradient fireO;
         final RadialGradient fireR;
@@ -848,8 +860,59 @@ public final class TimerTkD {
                 logoShader = new BitmapShader(logo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                 lp.setFilterBitmap(true);
             }
-            eagle = EagleData.load();
-            ep.setFilterBitmap(true);
+            // ঈগলের পালকের আকার (লম্বা বরাবর x = 0..1)
+            featherP.moveTo(0f, -0.10f);
+            featherP.quadTo(0.55f, -0.17f, 1f, -0.03f);
+            featherP.quadTo(0.55f, 0.11f, 0f, 0.10f);
+            featherP.close();
+            shA = new LinearGradient(0, 0, 1, 0,
+                    new int[]{0xFF5E2000, 0xFFC8400F, 0xFFFF9800, 0xFFFFD54F, 0xFFFFF3C4},
+                    new float[]{0f, 0.30f, 0.62f, 0.88f, 1f}, Shader.TileMode.CLAMP);
+            shB = new LinearGradient(0, 0, 1, 0,
+                    new int[]{0xFF7A2A00, 0xFFE64A19, 0xFFFFB300, 0xFFFFE082},
+                    new float[]{0f, 0.35f, 0.75f, 1f}, Shader.TileMode.CLAMP);
+            shC = new LinearGradient(0, 0, 1, 0,
+                    new int[]{0xFF9A3C00, 0xFFFF8F00, 0xFFFFCA28, 0xFFFFF59D},
+                    new float[]{0f, 0.35f, 0.75f, 1f}, Shader.TileMode.CLAMP);
+            shT = new LinearGradient(0, 0, 1, 0,
+                    new int[]{0xFF6A2400, 0xFFD1470F, 0xFFFF8A00, 0xFFFFD54F},
+                    new float[]{0f, 0.4f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+            // শরীর
+            bodyP.moveTo(0f, -26f);
+            bodyP.cubicTo(18f, -24f, 17f, 22f, 0f, 38f);
+            bodyP.cubicTo(-17f, 22f, -18f, -24f, 0f, -26f);
+            bodyP.close();
+            bodyG2 = new LinearGradient(0, -26, 0, 38,
+                    new int[]{0xFFFFD54F, 0xFFFF9800, 0xFFB23C00},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+            for (int rr = 0; rr < 8; rr++) {
+                float yy = -18f + rr * 6.6f;
+                for (int cc = -2; cc <= 2; cc++) {
+                    float xx = cc * 5.6f + (rr % 2) * 2.8f;
+                    float ex1 = xx / 16f;
+                    float ey1 = (yy - 6f) / 30f;
+                    if (ex1 * ex1 + ey1 * ey1 < 0.62f) {
+                        scaleP.moveTo(xx - 2.6f, yy);
+                        scaleP.quadTo(xx, yy + 4.6f, xx + 2.6f, yy);
+                    }
+                }
+            }
+            chestG = new RadialGradient(0, -8, 16, 0x88FFF3C4, 0x00FFF3C4, Shader.TileMode.CLAMP);
+            neckG = new RadialGradient(4, -24, 13, 0xFFFFE9A0, 0xFFFFB300, Shader.TileMode.CLAMP);
+            headG = new RadialGradient(8, -35, 11,
+                    new int[]{0xFFFFF8DC, 0xFFFFE082, 0xFFFFA000},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+            // ঠোঁট (বাঁকানো)
+            beakUp.moveTo(15f, -40f);
+            beakUp.cubicTo(25f, -43.5f, 35f, -38f, 33.5f, -25.5f);
+            beakUp.cubicTo(30f, -30.5f, 23f, -31.5f, 15.5f, -31.5f);
+            beakUp.close();
+            beakLow.moveTo(16f, -30.5f);
+            beakLow.cubicTo(22f, -29f, 27f, -27f, 29f, -25.5f);
+            beakLow.lineTo(27f, -24f);
+            beakLow.cubicTo(22f, -25.5f, 18f, -27f, 15f, -28.5f);
+            beakLow.close();
+            beakG = new LinearGradient(15, -40, 33, -26, 0xFFFFD54F, 0xFFFF9800, Shader.TileMode.CLAMP);
             float[] fp = new float[]{0f, 0.45f, 1f};
             fireY = new RadialGradient(0, 0, 1f, new int[]{0xFFFFF3B0, 0xFFFFC107, 0x00FF9800}, fp, Shader.TileMode.CLAMP);
             fireO = new RadialGradient(0, 0, 1f, new int[]{0xFFFFB300, 0xFFFF6D00, 0x00E65100}, fp, Shader.TileMode.CLAMP);
@@ -892,42 +955,210 @@ public final class TimerTkD {
             c.drawPath(path, pt);
         }
 
-        /** আগুনের শিখা: pass 0 = ঈগলের পেছনে (সাথে আভা), pass 1 = সামনে (সাথে স্ফুলিঙ্গ)। */
-        void fire(Canvas c, float ex, float ey, float sz, float t, float ra, float s, int pass) {
+        static float rnd(float a, float b, float k1, float k2, float k3) {
+            double v = Math.sin(a * k1 + b * k2) * k3;
+            return (float) (v - Math.floor(v));
+        }
+
+        /** একটা পালক আঁকে। ang = ডিগ্রি (ডানদিক থেকে উপরে ঘুরে)। */
+        void feather(Canvas c, float bx, float by, float ang, float len, float wid, Shader sh, float a) {
+            c.save();
+            c.translate(bx, by);
+            c.rotate(-ang);
+            c.scale(len, len * wid);
+            pt.setStyle(Paint.Style.FILL);
+            pt.setShader(sh);
+            pt.setAlpha(al(255f * a));
+            c.drawPath(featherP, pt);
+            pt.setShader(null);
+            pt.setStyle(Paint.Style.STROKE);
+            pt.setColor(0x66B03A00);
+            pt.setAlpha(al(100f * a));
+            pt.setStrokeWidth(0.8f / (len * wid));
+            c.drawPath(featherP, pt);
+            pt.setStyle(Paint.Style.FILL);
+            c.restore();
+        }
+
+        /** ডান ডানা (বাম ডানা আয়না-উল্টে একই ফাংশনে)। ডানা ওঠানামা করে, ডগা পরে নড়ে। */
+        void wing(Canvas c, float t, float a) {
+            float sx = 8f;
+            float sy = -14f;
+            float phi = t * 6f;
+            for (int i = 9; i >= 0; i--) {
+                float ai = -40f + i * (92f / 9f);
+                float len = 98f * (1f - 0.40f * (float) Math.pow(Math.abs(i - 6.5f) / 6.5f, 1.4));
+                float d = 28f * sin(phi - 0.6f * len / 98f);
+                feather(c, sx, sy, ai + d, len, 1f, shA, a);
+            }
+            for (int i = 8; i >= 0; i--) {
+                float ai = -30f + i * (86f / 8f);
+                float len = 64f * (1f - 0.35f * (float) Math.pow(Math.abs(i - 5f) / 5f, 1.4));
+                float d = 28f * sin(phi - 0.6f * len / 98f);
+                feather(c, sx, sy, ai + d, len, 1f, shB, a);
+            }
+            for (int i = 7; i >= 0; i--) {
+                float ai = -44f + i * (108f / 7f);
+                float len = 34f;
+                float d = 28f * sin(phi - 0.6f * len / 98f);
+                feather(c, sx, sy + 1f, ai + d, len, 1.05f, shC, a);
+            }
+        }
+
+        void tail(Canvas c, float t, float a) {
+            for (int i = 0; i < 7; i++) {
+                float ai = -90f + (i - 3) * 13f + 7f * sin(t * 2.2f - i * 0.4f);
+                float len = 58f - Math.abs(i - 3) * 5f;
+                feather(c, 0f, 26f, ai, len, 1.05f, shT, a);
+            }
+        }
+
+        void bodyDraw(Canvas c, float a) {
+            pt.setStyle(Paint.Style.FILL);
+            pt.setShader(bodyG2);
+            pt.setAlpha(al(255f * a));
+            c.drawPath(bodyP, pt);
+            pt.setShader(null);
+            pt.setStyle(Paint.Style.STROKE);
+            pt.setColor(0xFF8E3000);
+            pt.setAlpha(al(140f * a));
+            pt.setStrokeWidth(0.9f);
+            c.drawPath(scaleP, pt);
+            pt.setStyle(Paint.Style.FILL);
+            pt.setShader(chestG);
+            pt.setAlpha(al(255f * a));
+            c.drawCircle(0f, -8f, 16f, pt);
+        }
+
+        void legs(Canvas c, float a) {
+            pt.setShader(null);
+            pt.setStyle(Paint.Style.STROKE);
+            pt.setStrokeCap(Paint.Cap.ROUND);
+            pt.setColor(0xFFE59A00);
+            pt.setAlpha(al(255f * a));
+            pt.setStrokeWidth(4.2f);
+            c.drawLine(-6f, 33f, -6.6f, 47f, pt);
+            c.drawLine(6f, 33f, 6.6f, 47f, pt);
+            pt.setColor(0xFFFFE9A0);
+            pt.setAlpha(al(255f * a));
+            pt.setStrokeWidth(1.8f);
+            for (int s2 = -1; s2 <= 1; s2 += 2) {
+                float fx = s2 * 6.6f;
+                for (int k = -1; k <= 1; k++) {
+                    path.reset();
+                    path.moveTo(fx, 47f);
+                    path.quadTo(fx + k * 5f, 52f, fx + k * 6.5f, 58f);
+                    c.drawPath(path, pt);
+                }
+            }
+            pt.setStrokeCap(Paint.Cap.BUTT);
+            pt.setStyle(Paint.Style.FILL);
+        }
+
+        void head(Canvas c, float t, float a) {
+            c.save();
+            c.translate(0f, sin(t * 3f) * 1.2f);
+            pt.setStyle(Paint.Style.FILL);
+            pt.setShader(neckG);
+            pt.setAlpha(al(255f * a));
+            c.drawCircle(4f, -24f, 11f, pt);
+            feather(c, 3f, -40f, 140f, 14f, 0.9f, shC, a);
+            feather(c, 3f, -40f, 158f, 11f, 0.9f, shC, a);
+            feather(c, 3f, -40f, 120f, 12f, 0.9f, shC, a);
+            pt.setStyle(Paint.Style.FILL);
+            pt.setShader(headG);
+            pt.setAlpha(al(255f * a));
+            c.drawCircle(8f, -35f, 9.6f, pt);
+            pt.setShader(beakG);
+            pt.setAlpha(al(255f * a));
+            c.drawPath(beakUp, pt);
+            fill(0xFFE65100, a);
+            c.drawPath(beakLow, pt);
+            fill(0xFFFFF3B0, a);
+            c.drawCircle(11.2f, -37.4f, 3.3f, pt);
+            fill(0xFF2A1000, a);
+            c.drawCircle(11.8f, -37.4f, 2.1f, pt);
+            fill(0xFFFFFFFF, a);
+            c.drawCircle(11.1f, -38.1f, 0.7f, pt);
+            pt.setShader(null);
+            pt.setStyle(Paint.Style.STROKE);
+            pt.setStrokeCap(Paint.Cap.ROUND);
+            pt.setColor(0xFF8D2E00);
+            pt.setAlpha(al(255f * a));
+            pt.setStrokeWidth(2f);
+            c.drawLine(6.5f, -42.5f, 15.5f, -39.8f, pt);
+            pt.setStrokeCap(Paint.Cap.BUTT);
+            pt.setStyle(Paint.Style.FILL);
+            c.restore();
+        }
+
+        /** পুরো ঈগল (শরীরের কেন্দ্র = 0,0)। */
+        void eagleDraw(Canvas c, float t, float a) {
+            c.save();
+            c.translate(0f, sin(t * 6f) * 2.5f);
+            wing(c, t, a);
+            c.save();
+            c.scale(-1f, 1f);
+            wing(c, t, a);
+            c.restore();
+            tail(c, t, a);
+            bodyDraw(c, a);
+            legs(c, a);
+            head(c, t, a);
+            c.restore();
+        }
+
+        /** শরীর থেকে চারদিকে আগুন ছিটকে যায়। pass 0 = পেছনে (আভা + শিখা), pass 1 = সামনে (শিখা + স্ফুলিঙ্গ)। */
+        void fire(Canvas c, float ex, float ey, float u, float t, float ra, int pass) {
             if (ra < 0.01f) return;
             pt.setStyle(Paint.Style.FILL);
             if (pass == 0) {
                 c.save();
                 c.translate(ex, ey);
-                c.scale(sz * 0.95f, sz * 0.8f);
+                c.scale(95f * u, 80f * u);
                 pt.setShader(glow);
                 pt.setAlpha(al(255f * ra * (0.7f + 0.3f * sin(t * 7f))));
-                c.drawCircle(0, 0, 1f, pt);
+                c.drawCircle(0f, 0f, 1f, pt);
                 c.restore();
             }
-            for (int i = pass; i < 30; i += 2) {
-                float ph = (t * 0.85f + i * 0.6180339f) % 1f;
-                float a = i * 2.39996f;
-                float r0 = (0.18f + 0.42f * (((i * 37) % 10) / 10f)) * sz * 0.5f;
-                float px = ex + cos(a) * r0 * 1.5f + sin(ph * 6.3f + i) * sz * 0.05f;
-                float py = ey + sin(a) * r0 * 0.9f - ph * sz * 0.55f + sz * 0.12f;
-                float rad = sz * (0.15f + 0.07f * (1f - ph));
-                float fa = sin(ph * 3.14159f) * 0.55f * ra;
+            for (int i = pass; i < 46; i += 2) {
+                float cyc = t * 0.95f + i * 0.6180339f;
+                float lap = (float) Math.floor(cyc);
+                float ph = cyc - lap;
+                float r1 = rnd(lap, i, 12.9898f, 78.233f, 43758.5453f);
+                float r2 = rnd(lap, i, 39.346f, 11.135f, 24634.6345f);
+                float r3 = rnd(lap, i, 73.156f, 52.235f, 96314.4133f);
+                float ox = ex + (r1 - 0.5f) * 26f * u;
+                float oy = ey + (r2 - 0.5f) * 48f * u;
+                float ang = r3 * 6.28318f;
+                float e = 1f - (1f - ph) * (1f - ph);
+                float dist = (34f + 72f * r2) * u * e;
+                float px = ox + cos(ang) * dist;
+                float py = oy + sin(ang) * dist - ph * 10f * u;
+                float rr = (5f + 5f * r1) * u * (1f - ph * 0.55f);
+                float fa = (float) Math.pow(Math.max(0f, sin(ph * 3.14159f)), 0.7) * 0.72f * ra;
                 pt.setShader(ph < 0.33f ? fireY : (ph < 0.66f ? fireO : fireR));
                 pt.setAlpha(al(255f * fa));
                 c.save();
                 c.translate(px, py);
-                c.scale(rad * 0.75f, rad * 1.45f * (1f - 0.4f * ph));
-                c.drawCircle(0, 0, 1f, pt);
+                c.rotate((float) Math.toDegrees(ang));
+                c.scale(rr * (2.1f - 1.0f * ph), rr * 0.75f * (1f - 0.4f * ph));
+                c.drawCircle(0f, 0f, 1f, pt);
                 c.restore();
             }
             if (pass == 1) {
-                for (int i = 0; i < 12; i++) {
-                    float ph = (t * 0.6f + i * 0.37f) % 1f;
-                    float x = ex + sin(i * 5.1f + ph * 3f) * sz * 0.55f;
-                    float y = ey + sz * 0.2f - ph * sz * 0.95f;
+                for (int i = 0; i < 30; i++) {
+                    float cyc = t * 1.3f + i * 0.37f;
+                    float lap = (float) Math.floor(cyc);
+                    float ph = cyc - lap;
+                    float r1 = rnd(lap, i, 17.13f, 91.7f, 43758.5453f);
+                    float r3 = rnd(lap, i, 31.7f, 27.3f, 12345.678f);
+                    float ang = r3 * 6.28318f;
+                    float dist = (40f + 95f * r1) * u * (1f - (float) Math.pow(1f - ph, 2.2));
+                    float x = ex + cos(ang) * dist;
+                    float y = ey + sin(ang) * dist + ph * ph * 14f * u;
                     fill(0xFFFFD54F, (1f - ph) * ra);
-                    c.drawCircle(x, y, (0.8f + (i % 3) * 0.5f) * s, pt);
+                    c.drawCircle(x, y, (0.8f + (i % 3) * 0.45f) * u, pt);
                 }
             }
         }
@@ -985,26 +1216,21 @@ public final class TimerTkD {
                 en = 1f - k;
             }
             float th = t * 1.25f;
-            float ex = w / 2f + w * 0.2f * en * sin(th);
-            float ey = h * 0.40f + ya - 11f * s * en * cos(th);
-            float depth = 1f - 0.14f * en * cos(th);
-            float sz = 100f * s * depth;
-            float turn = Math.max(-1f, Math.min(1f, cos(th) * 2.5f));
-            float flap = 1f + 0.05f * sin(t * 6.5f);
+            float ex = w / 2f + w * 0.11f * en * sin(th);
+            float ey = h * 0.42f + ya - 8f * s * en * cos(th);
+            float u = s * (1f - 0.10f * en * cos(th));
+            float turn = Math.max(-1f, Math.min(1f, cos(th) * 5f));
 
-            fire(c, ex, ey, sz, t, ra, s, 0);
-            if (eagle != null && ra > 0.01f) {
-                float k2 = sz / eagle.getWidth();
-                ep.setAlpha(al(255f * ra));
+            fire(c, ex, ey, u, t, ra, 0);
+            if (ra > 0.01f) {
                 c.save();
-                c.translate(ex, ey + sin(t * 3.1f) * 3f * s);
+                c.translate(ex, ey);
                 c.rotate(sin(th) * 6f);
-                c.scale(turn * k2, flap * k2);
-                c.translate(-eagle.getWidth() / 2f, -eagle.getHeight() / 2f);
-                c.drawBitmap(eagle, 0f, 0f, ep);
+                c.scale(turn * 0.6f * u, 0.6f * u);
+                eagleDraw(c, t, ra);
                 c.restore();
             }
-            fire(c, ex, ey, sz, t, ra, s, 1);
+            fire(c, ex, ey, u, t, ra, 1);
 
             // ঢেউ-মেঘ (দুই স্তর, উল্টো দিকে সরে)
             cloud(c, w, h, t, 34f * s, 7f * s, 62f * s, 0.8f, p.cloudBack);
