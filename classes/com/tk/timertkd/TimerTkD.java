@@ -78,6 +78,10 @@ public final class TimerTkD {
     private static Cfg sCfg;
     private static WeakReference<Activity> sAct;
     private static volatile boolean sFetching;
+    private static String sShownRaw;                 // এই মুহূর্তে যে কনফিগ দেখানো হচ্ছে (তুলনার জন্য)
+    private static UI sUI;
+    private static WeakReference<Activity> sOwner;     // ডায়ালগ কোন Activity র
+    private static Runnable sEarly;                    // নেট ধীর হলে সংরক্ষিত কনফিগ দেখানোর টাইমার
     private static DisplayMetrics DM;
 
     private TimerTkD() {
@@ -126,24 +130,49 @@ public final class TimerTkD {
             sAct = new WeakReference<Activity>(act);
             if (sFetching) return;
             sFetching = true;
+
+            // আগে সংরক্ষিত কনফিগ থাকলে: নেট ধীর হলে ২.৫ সেকেন্ড পর সেটাই দেখাবে
+            cancelEarly();
+            final String cached = loadCache(act);
+            if (cached != null) {
+                try {
+                    final Cfg cc = Cfg.parse(cached);
+                    if (cc.enabled) {
+                        sEarly = new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    sEarly = null;
+                                    if (alive(act)) handleCfg(act, cc, cached);
+                                } catch (Throwable t) {
+                                    // ignore
+                                }
+                            }
+                        };
+                        H.postDelayed(sEarly, 2500L);
+                    }
+                } catch (Throwable t) {
+                    saveCache(act, null);
+                }
+            }
+
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    Cfg c = null;
+                    Res r = new Res();
                     try {
-                        c = Cfg.parse(download(CONTROL_URL));
+                        r = fetch();
                     } catch (Throwable t) {
-                        c = null;
+                        r = new Res();
                     }
                     sFetching = false;
-                    if (c == null) return;
-                    final Cfg fc = c;
+                    final Res fr = r;
                     try {
                         act.runOnUiThread(new Runnable() {
                             @Override
                             public void run() {
                                 try {
-                                    handle(act, fc);
+                                    onFetch(act, fr);
                                 } catch (Throwable t) {
                                     // কিছু করার নেই, অ্যাপ চলবে
                                 }
@@ -159,20 +188,100 @@ public final class TimerTkD {
         }
     }
 
-    private static void handle(Activity act, Cfg c) {
-        if (!c.enabled) {
-            cancelPending();
-            dismissCurrent();
-            return;
+    /** অনলাইনে JSON আনার ফল পেলে কী করবে। */
+    private static void onFetch(Activity act, Res r) {
+        cancelEarly();
+        if (r.kind == 1 && r.cfg != null) {
+            if (r.cfg.enabled) {
+                // অনলাইনে আপডেট চালু: ফোনে সংরক্ষণ করে দেখাও
+                saveCache(act, r.raw);
+                handleCfg(act, r.cfg, r.raw);
+            } else {
+                // অনলাইনে আপডেট বন্ধ: সংরক্ষিত কনফিগও মুছে ফেলো
+                removeAll(act);
+            }
+        } else if (r.kind == 2) {
+            // লিংক/JSON সরিয়ে ফেলা হয়েছে
+            removeAll(act);
+        } else {
+            // অফলাইন বা এরর: সংরক্ষিত কনফিগ থেকে দেখাও
+            String cached = loadCache(act);
+            if (cached == null) return;
+            try {
+                Cfg cc = Cfg.parse(cached);
+                if (cc.enabled) handleCfg(act, cc, cached);
+            } catch (Throwable t) {
+                saveCache(act, null);
+            }
         }
+    }
+
+    private static void handleCfg(Activity act, Cfg c, String raw) {
         sCfg = c;
         if (!alive(act)) return;
+        Activity owner = sOwner == null ? null : sOwner.get();
+        boolean showing = sDialog != null && sDialog.isShowing() && owner == act;
+        if (showing && raw.equals(sShownRaw)) return;
+        if (showing && sUI != null && sUI.timerOpen) {
+            // ব্যবহারকারী টাইমার স্ক্রিনে আছে: ব্যাঘাত না করে নতুন কনফিগ পরের বার থেকে
+            sShownRaw = raw;
+            return;
+        }
+        sShownRaw = raw;
         long left = snoozeLeft(act);
-        if (left > 0) {
+        if (left > 0L) {
             schedule(left);
             return;
         }
         display(act, c);
+    }
+
+    /** আপডেট সরানো হলে: সংরক্ষিত কনফিগ, টাইমার সব মুছে ডায়ালগ বন্ধ। */
+    private static void removeAll(Context ctx) {
+        saveCache(ctx, null);
+        try {
+            ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+                    .remove("until").remove("set_at").apply();
+        } catch (Throwable t) {
+            // ignore
+        }
+        cancelPending();
+        sShownRaw = null;
+        sCfg = null;
+        try {
+            if (sUI != null && sDialog != null && sDialog.isShowing()) sUI.closeAnimated();
+            else dismissCurrent();
+        } catch (Throwable t) {
+            dismissCurrent();
+        }
+    }
+
+    private static void cancelEarly() {
+        try {
+            if (sEarly != null) H.removeCallbacks(sEarly);
+            sEarly = null;
+        } catch (Throwable t) {
+            // ignore
+        }
+    }
+
+    static String loadCache(Context ctx) {
+        try {
+            return ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("cfg", null);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    static void saveCache(Context ctx, String raw) {
+        try {
+            SharedPreferences.Editor e = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit();
+            if (raw == null) e.remove("cfg");
+            else e.putString("cfg", raw);
+            e.apply();
+        } catch (Throwable t) {
+            // ignore
+        }
     }
 
     static boolean alive(Activity a) {
@@ -186,18 +295,31 @@ public final class TimerTkD {
     // ============================================================
     //  নেটওয়ার্ক
     // ============================================================
-    private static String download(String u) throws Exception {
+    /** kind: 0 = নেট/এরর (অফলাইন ধরা হবে), 1 = ঠিকমতো JSON পাওয়া গেছে, 2 = লিংক/JSON সরানো। */
+    static final class Res {
+        int kind = 0;
+        Cfg cfg;
+        String raw;
+    }
+
+    private static Res fetch() {
+        Res r = new Res();
         HttpURLConnection c = null;
         InputStream in = null;
         try {
-            c = (HttpURLConnection) new URL(u).openConnection();
+            c = (HttpURLConnection) new URL(CONTROL_URL).openConnection();
             c.setConnectTimeout(8000);
             c.setReadTimeout(8000);
             c.setUseCaches(false);
             c.setRequestMethod("GET");
             c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) timertkD");
             c.setRequestProperty("Cache-Control", "no-cache");
-            if (c.getResponseCode() != 200) throw new IOException("http");
+            int code = c.getResponseCode();
+            if (code == 404 || code == 410) {
+                r.kind = 2;
+                return r;
+            }
+            if (code != 200) return r;
             in = c.getInputStream();
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
             byte[] buf = new byte[4096];
@@ -207,7 +329,19 @@ public final class TimerTkD {
             }
             String s = new String(bo.toByteArray(), "UTF-8");
             if (s.length() > 0 && s.charAt(0) == '\uFEFF') s = s.substring(1);
-            return s.trim();
+            s = s.trim();
+            if (s.length() == 0) {
+                r.kind = 2;
+                return r;
+            }
+            Cfg cfg = Cfg.parse(s);
+            r.cfg = cfg;
+            r.raw = s;
+            r.kind = 1;
+            return r;
+        } catch (Throwable t) {
+            r.kind = 0;
+            return r;
         } finally {
             try {
                 if (in != null) in.close();
@@ -376,7 +510,7 @@ public final class TimerTkD {
             long setAt = sp.getLong("set_at", 0L);
             long now = System.currentTimeMillis();
             if (now < setAt) {
-                sp.edit().clear().apply();
+                sp.edit().remove("until").remove("set_at").apply();
                 return 0L;
             }
             long left = until - now;
@@ -484,9 +618,12 @@ public final class TimerTkD {
                 public void onDismiss(DialogInterface di) {
                     ui.stop();
                     if (sDialog == d) sDialog = null;
+                    if (sUI == ui) sUI = null;
                 }
             });
             sDialog = d;
+            sUI = ui;
+            sOwner = new WeakReference<Activity>(act);
             d.show();
             ui.start();
         } catch (Throwable t) {
