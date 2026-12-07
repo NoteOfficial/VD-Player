@@ -3,7 +3,8 @@ timertkD - আপডেট ডায়ালগ কিট (সম্পূর�
 
 কিটের ফাইল
 ----------
-classes/com/tk/timertkd/TimerTkD.java   <- পুরো ডায়ালগের কোড (এক ফাইল)
+classes/com/tk/timertkd/TimerTkD.java   <- পুরো ডায়ালগের কোড
+classes/com/tk/timertkd/EagleData.java  <- ঈগলের ছবি (কোডের ভেতরে ঢোকানো, বদলাবেন না)
 .github/workflows/build.yml             <- GitHub এ নিজে নিজে classes.dex বানায়
 hook.smali                              <- MainActivity তে বসানোর এক লাইন
 control.json                            <- আপনার রিমোট কন্ট্রোল JSON (নমুনা)
@@ -32,6 +33,8 @@ YOUR_ID এর জায়গায় নিজের JSON এর raw লি�
 ৩. ফাইলের নামের ঘরে লিখুন:   classes/com/tk/timertkd/TimerTkD.java
    (স্ল্যাশ / লিখলেই ফোল্ডার নিজে তৈরি হয়)
 ৪. TimerTkD.java এর পুরো লেখা কপি করে পেস্ট করুন, Commit changes চাপুন।
+   তারপর একইভাবে নতুন ফাইল বানান:   classes/com/tk/timertkd/EagleData.java
+   EagleData.java এর পুরো লেখা পেস্ট করে Commit করুন (লেখা লম্বা, কিন্তু পুরোটা কপি করবেন)।
 ৫. আবার Create new file চাপুন, নাম লিখুন:   .github/workflows/build.yml
    build.yml এর লেখা হুবহু পেস্ট করে Commit করুন। (এটা সবার শেষে করবেন)
 ৬. Actions ট্যাবে গিয়ে দেখুন বিল্ড চলছে। সবুজ টিক এলে সফল।

@@ -805,7 +805,7 @@ public final class TimerTkD {
     }
 
     // ============================================================
-    //  ব্যানার: রকেট + লোগো + তারা + ধোঁয়া + ঢেউ-মেঘ
+    //  ব্যানার: আগুনের ঈগল + লোগো + তারা + ফায়ার + ঢেউ-মেঘ
     // ============================================================
     static final class Banner extends View {
         final Pal p;
@@ -824,9 +824,12 @@ public final class TimerTkD {
         final float[] sspd = new float[18];
         LinearGradient bgG;
         int gTop, gBot, gH;
-        final LinearGradient bodyG;
-        final LinearGradient finG;
-        final RadialGradient halo;
+        final Bitmap eagle;
+        final Paint ep = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final RadialGradient fireY;
+        final RadialGradient fireO;
+        final RadialGradient fireR;
+        final RadialGradient glow;
         BitmapShader logoShader;
 
         Banner(Context c, Pal p, Bitmap logo) {
@@ -845,10 +848,13 @@ public final class TimerTkD {
                 logoShader = new BitmapShader(logo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                 lp.setFilterBitmap(true);
             }
-            bodyG = new LinearGradient(-22, 0, 22, 0,
-                    new int[]{0xFFE2D2FF, 0xFFB48CFF, 0xFF7E4FE0}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
-            finG = new LinearGradient(0, 0, 0, 40, 0xFF8E63F0, 0xFF5B35B8, Shader.TileMode.CLAMP);
-            halo = new RadialGradient(0, 0, 70, 0x66B388FF, 0x00B388FF, Shader.TileMode.CLAMP);
+            eagle = EagleData.load();
+            ep.setFilterBitmap(true);
+            float[] fp = new float[]{0f, 0.45f, 1f};
+            fireY = new RadialGradient(0, 0, 1f, new int[]{0xFFFFF3B0, 0xFFFFC107, 0x00FF9800}, fp, Shader.TileMode.CLAMP);
+            fireO = new RadialGradient(0, 0, 1f, new int[]{0xFFFFB300, 0xFFFF6D00, 0x00E65100}, fp, Shader.TileMode.CLAMP);
+            fireR = new RadialGradient(0, 0, 1f, new int[]{0xFFFF6D00, 0xFFD50000, 0x00B71C1C}, fp, Shader.TileMode.CLAMP);
+            glow = new RadialGradient(0, 0, 1f, 0x99FF8A00, 0x00FF3D00, Shader.TileMode.CLAMP);
         }
 
         void sparkle(Canvas c, float x, float y, float r) {
@@ -886,85 +892,44 @@ public final class TimerTkD {
             c.drawPath(path, pt);
         }
 
-        void drawRocket(Canvas c, float t, float ra, float flame) {
-            // হালকা আভা
+        /** আগুনের শিখা: pass 0 = ঈগলের পেছনে (সাথে আভা), pass 1 = সামনে (সাথে স্ফুলিঙ্গ)। */
+        void fire(Canvas c, float ex, float ey, float sz, float t, float ra, float s, int pass) {
+            if (ra < 0.01f) return;
             pt.setStyle(Paint.Style.FILL);
-            pt.setShader(halo);
-            pt.setAlpha(al(255f * ra * (0.75f + 0.25f * sin(t * 2.5f))));
-            c.drawCircle(0, 6, 70, pt);
-
-            // আগুনের শিখা
-            float fh = (24f + 6f * sin(t * 22f) + 3f * sin(t * 37f)) * flame;
-            path.reset();
-            path.moveTo(-8, 34);
-            path.cubicTo(-10, 34 + fh * 0.6f, -2, 34 + fh * 0.9f, 0, 34 + fh);
-            path.cubicTo(2, 34 + fh * 0.9f, 10, 34 + fh * 0.6f, 8, 34);
-            path.close();
-            fill(0xFFB388FF, 0.8f * ra);
-            c.drawPath(path, pt);
-            path.reset();
-            path.moveTo(-4.5f, 34);
-            path.cubicTo(-5, 34 + fh * 0.4f, -1, 34 + fh * 0.55f, 0, 34 + fh * 0.66f);
-            path.cubicTo(1, 34 + fh * 0.55f, 5, 34 + fh * 0.4f, 4.5f, 34);
-            path.close();
-            fill(0xFFFFFFFF, ra);
-            c.drawPath(path, pt);
-
-            // দুই পাশের ফিন
-            pt.setShader(finG);
-            pt.setAlpha(al(255f * ra));
-            path.reset();
-            path.moveTo(-17, 6);
-            path.cubicTo(-30, 14, -36, 28, -35, 42);
-            path.cubicTo(-28, 38, -22, 36, -16, 38);
-            path.close();
-            c.drawPath(path, pt);
-            path.reset();
-            path.moveTo(17, 6);
-            path.cubicTo(30, 14, 36, 28, 35, 42);
-            path.cubicTo(28, 38, 22, 36, 16, 38);
-            path.close();
-            c.drawPath(path, pt);
-
-            // নজল
-            fill(0xFF4B2A9E, ra);
-            c.drawRoundRect(-9, 30, 9, 38, 2, 2, pt);
-
-            // মূল বডি
-            path.reset();
-            path.moveTo(0, -46);
-            path.cubicTo(17, -34, 24, -10, 20, 32);
-            path.lineTo(-20, 32);
-            path.cubicTo(-24, -10, -17, -34, 0, -46);
-            path.close();
-            pt.setStyle(Paint.Style.FILL);
-            pt.setShader(bodyG);
-            pt.setAlpha(al(255f * ra));
-            c.drawPath(path, pt);
-
-            // ডগার হালকা অংশ
-            path.reset();
-            path.moveTo(0, -46);
-            path.cubicTo(9, -40, 14, -31, 16, -24);
-            path.quadTo(0, -19, -16, -24);
-            path.cubicTo(-14, -31, -9, -40, 0, -46);
-            path.close();
-            fill(0xFFF0DEFF, 0.85f * ra);
-            c.drawPath(path, pt);
-
-            // নিচের গাঢ় ফিতা
-            fill(0xFF000000, 0.13f * ra);
-            c.drawRect(-19.5f, 23, 19.5f, 32, pt);
-
-            // জানালা
-            fill(0xFFE6E1F5, ra);
-            c.drawCircle(0, -8, 11.5f, pt);
-            fill(0xFF2B2150, ra);
-            c.drawCircle(0, -8, 8.5f, pt);
-            fill(0xFF6A5BD6, 0.7f * ra);
-            c.drawCircle(1.5f, -6.5f, 5f, pt);
-            fill(0xFFFFFFFF, 0.9f * ra);
-            c.drawCircle(-3f, -11.5f, 2.2f, pt);
+            if (pass == 0) {
+                c.save();
+                c.translate(ex, ey);
+                c.scale(sz * 0.95f, sz * 0.8f);
+                pt.setShader(glow);
+                pt.setAlpha(al(255f * ra * (0.7f + 0.3f * sin(t * 7f))));
+                c.drawCircle(0, 0, 1f, pt);
+                c.restore();
+            }
+            for (int i = pass; i < 30; i += 2) {
+                float ph = (t * 0.85f + i * 0.6180339f) % 1f;
+                float a = i * 2.39996f;
+                float r0 = (0.18f + 0.42f * (((i * 37) % 10) / 10f)) * sz * 0.5f;
+                float px = ex + cos(a) * r0 * 1.5f + sin(ph * 6.3f + i) * sz * 0.05f;
+                float py = ey + sin(a) * r0 * 0.9f - ph * sz * 0.55f + sz * 0.12f;
+                float rad = sz * (0.15f + 0.07f * (1f - ph));
+                float fa = sin(ph * 3.14159f) * 0.55f * ra;
+                pt.setShader(ph < 0.33f ? fireY : (ph < 0.66f ? fireO : fireR));
+                pt.setAlpha(al(255f * fa));
+                c.save();
+                c.translate(px, py);
+                c.scale(rad * 0.75f, rad * 1.45f * (1f - 0.4f * ph));
+                c.drawCircle(0, 0, 1f, pt);
+                c.restore();
+            }
+            if (pass == 1) {
+                for (int i = 0; i < 12; i++) {
+                    float ph = (t * 0.6f + i * 0.37f) % 1f;
+                    float x = ex + sin(i * 5.1f + ph * 3f) * sz * 0.55f;
+                    float y = ey + sz * 0.2f - ph * sz * 0.95f;
+                    fill(0xFFFFD54F, (1f - ph) * ra);
+                    c.drawCircle(x, y, (0.8f + (i % 3) * 0.5f) * s, pt);
+                }
+            }
         }
 
         @Override
@@ -999,51 +964,47 @@ public final class TimerTkD {
                 }
             }
 
-            // রকেট ওঠা-নামা চক্র
-            final float period = 7f;
-            final float enter = 0.15f;
-            final float exitS = 0.82f;
+            // ঈগল: উড়ে আসবে, চারদিকে ঘুরবে, উড়ে চলে যাবে
+            final float period = 9f;
+            final float enter = 0.12f;
+            final float exitS = 0.86f;
             float q = (t % period) / period;
-            float ya;
+            float ya = 0f;
             float ra = 1f;
-            float flame = 1f;
+            float en = 1f;
             if (q < enter) {
                 float e = q / enter;
                 float eo = 1f - (1f - e) * (1f - e) * (1f - e);
-                ya = (1f - eo) * 95f * s;
+                ya = (1f - eo) * 90f * s;
                 ra = Math.min(1f, e * 3f);
-                flame = 1.5f - 0.5f * e;
+                en = eo;
             } else if (q > exitS) {
                 float k = (q - exitS) / (1f - exitS);
-                ya = -k * k * 160f * s;
+                ya = -k * k * 150f * s;
                 ra = Math.max(0f, 1f - k * 1.15f);
-                flame = 1f + k * 0.9f;
-            } else {
-                float hf = Math.max(0f, Math.min(1f, Math.min((q - enter) / 0.05f, (exitS - q) / 0.05f)));
-                ya = sin(t * 2.1f) * 5f * s * hf;
+                en = 1f - k;
             }
-            float cx = w / 2f;
-            float cy = h * 0.40f + ya;
+            float th = t * 1.25f;
+            float ex = w / 2f + w * 0.2f * en * sin(th);
+            float ey = h * 0.40f + ya - 11f * s * en * cos(th);
+            float depth = 1f - 0.14f * en * cos(th);
+            float sz = 100f * s * depth;
+            float turn = Math.max(-1f, Math.min(1f, cos(th) * 2.5f));
+            float flap = 1f + 0.05f * sin(t * 6.5f);
 
-            // রকেটের পেছনের ধোঁয়া/রাস্তা (লরাচরা)
-            if (ra > 0.01f) {
-                for (int i = 0; i < 9; i++) {
-                    float ph = (t * 0.5f + i / 9f) % 1f;
-                    float py = cy + 38f * s + ph * 78f * s;
-                    float px = cx + sin(ph * 7f + i * 1.9f) * (4f + 14f * ph) * s;
-                    float rad = (4f + ph * 15f) * s;
-                    fill(p.puff, (1f - ph) * (p.dark ? 0.47f : 0.67f) * ra);
-                    c.drawCircle(px, py, rad, pt);
-                }
+            fire(c, ex, ey, sz, t, ra, s, 0);
+            if (eagle != null && ra > 0.01f) {
+                float k2 = sz / eagle.getWidth();
+                ep.setAlpha(al(255f * ra));
+                c.save();
+                c.translate(ex, ey + sin(t * 3.1f) * 3f * s);
+                c.rotate(sin(th) * 6f);
+                c.scale(turn * k2, flap * k2);
+                c.translate(-eagle.getWidth() / 2f, -eagle.getHeight() / 2f);
+                c.drawBitmap(eagle, 0f, 0f, ep);
+                c.restore();
             }
-
-            // রকেট
-            c.save();
-            c.translate(cx, cy);
-            c.rotate(sin(t * 1.5f) * 2.2f);
-            c.scale(s, s);
-            drawRocket(c, t, ra, flame);
-            c.restore();
+            fire(c, ex, ey, sz, t, ra, s, 1);
 
             // ঢেউ-মেঘ (দুই স্তর, উল্টো দিকে সরে)
             cloud(c, w, h, t, 34f * s, 7f * s, 62f * s, 0.8f, p.cloudBack);
