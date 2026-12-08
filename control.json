@@ -1,0 +1,23 @@
+{
+  "enabled": true,
+  "theme": "auto",
+  "badge": "PREMIUM GIFT",
+  "title": "Your Premium Gift",
+  "message": "A special gift is waiting for you. Claim it now and enjoy all premium features.",
+  "points": [
+    "Unlock all premium features",
+    "No ads, faster and smoother",
+    "Exclusive gift from MRTK"
+  ],
+  "gift_code": "MRTK-PREMIUM-2026",
+  "code_label": "GIFT CODE",
+  "copied_text": "COPIED",
+  "claim_url": "https://example.com/claim",
+  "claim_button": "Claim Gift",
+  "later_enabled": true,
+  "later_button": "Remind me later",
+  "later_options": ["30m", "1h", "1D"],
+  "timer_title": "You can use the app for",
+  "cancel_button": "Cancel",
+  "footer": "GIFT BY MRTK"
+}
