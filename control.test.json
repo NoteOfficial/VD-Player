@@ -2,8 +2,11 @@
   "enabled": true,
   "title": "Test Gift",
   "message": "Test mode with short timers.",
-  "gift_code": "TEST-1234",
   "claim_url": "https://example.com/claim",
-  "later_options": ["30s", "1m", "5m"],
+  "later_options": [
+    "30s",
+    "1m",
+    "5m"
+  ],
   "footer": "GIFT BY MRTK"
 }
