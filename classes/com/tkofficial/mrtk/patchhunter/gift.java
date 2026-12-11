@@ -13,6 +13,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -26,9 +27,11 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.SweepGradient;
 import android.graphics.Typeface;
+import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -53,7 +56,10 @@ import android.widget.TextView;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.Random;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /*
  * ❄ TK GIFT — বরফের 3D ওয়েলকাম ডায়ালগ (অফলাইন, কোনো JSON নেই)
@@ -132,6 +138,9 @@ public final class gift {
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dlg.setCancelable(false);
         dlg.setCanceledOnTouchOutside(false);
+        Window hw = dlg.getWindow();
+        if (hw != null) hw.setFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
 
         DisplayMetrics dm = act.getResources().getDisplayMetrics();
         final float den = dm.density;
@@ -161,7 +170,7 @@ public final class gift {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipChildren(false);
         col.setClipToPadding(false);
-        col.setPadding((int) (18 * den), (int) (36 * den), (int) (18 * den), (int) (20 * den));
+        col.setPadding((int) (18 * den), (int) (36 * den), (int) (18 * den), (int) (34 * den));
         card.addView(col, new FrameLayout.LayoutParams(MATCH, WRAP));
 
         // ---------- হেডার: লোগো + নাম ----------
@@ -429,44 +438,163 @@ public final class gift {
         return t;
     }
 
-    // assets থেকে চ্যানেল লোগো (MrtkLogo.png)
+    // চ্যানেল লোগো খোঁজা: assets → APK এর যেকোনো জায়গা (MrtkLogo.png)
     static Bitmap loadAsset(Context c) {
-        String[] names = {LOGO_FILE, "access/" + LOGO_FILE};
+        String[] names = {LOGO_FILE, "access/" + LOGO_FILE, "assets/" + LOGO_FILE};
         for (String n : names) {
-            InputStream in = null;
-            try {
-                in = c.getAssets().open(n);
-                Bitmap bm = BitmapFactory.decodeStream(in);
-                if (bm != null) {
-                    int mx = Math.max(bm.getWidth(), bm.getHeight());
-                    if (mx > 320) {
-                        float sc = 320f / mx;
-                        bm = Bitmap.createScaledBitmap(bm, Math.max(1, (int) (bm.getWidth() * sc)),
-                                Math.max(1, (int) (bm.getHeight() * sc)), true);
-                    }
-                    return bm;
+            Bitmap b = dec(openAsset(c, n));
+            if (b != null) return trim(b);
+        }
+        ZipFile z = null;
+        try {
+            z = new ZipFile(c.getApplicationInfo().sourceDir);
+            String want = LOGO_FILE.toLowerCase();
+            Enumeration<? extends ZipEntry> en = z.entries();
+            while (en.hasMoreElements()) {
+                ZipEntry e = en.nextElement();
+                String nm = e.getName().toLowerCase();
+                if (!e.isDirectory() && (nm.equals(want) || nm.endsWith("/" + want))) {
+                    Bitmap b = dec(z.getInputStream(e));
+                    if (b != null) return trim(b);
                 }
-            } catch (Throwable t) {
-            } finally {
-                if (in != null) { try { in.close(); } catch (Throwable t2) { } }
             }
+        } catch (Throwable t) {
+        } finally {
+            if (z != null) { try { z.close(); } catch (Throwable t2) { } }
         }
         return null;
     }
 
-    // অ্যাপের নিজের আইকন
+    static InputStream openAsset(Context c, String n) {
+        try { return c.getAssets().open(n); } catch (Throwable t) { return null; }
+    }
+
+    static Bitmap dec(InputStream in) {
+        if (in == null) return null;
+        try {
+            Bitmap bm = BitmapFactory.decodeStream(in);
+            if (bm == null) return null;
+            int mx = Math.max(bm.getWidth(), bm.getHeight());
+            if (mx > 360) {
+                float sc = 360f / mx;
+                bm = Bitmap.createScaledBitmap(bm, Math.max(1, (int) (bm.getWidth() * sc)),
+                        Math.max(1, (int) (bm.getHeight() * sc)), true);
+            }
+            return bm;
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            try { in.close(); } catch (Throwable t2) { }
+        }
+    }
+
+    // চারপাশের ফাঁকা (স্বচ্ছ) অংশ কেটে লোগো মাঝখানে বড় করে বসানো
+    static Bitmap trim(Bitmap b) {
+        try {
+            int w = b.getWidth(), h = b.getHeight();
+            int[] px = new int[w * h];
+            b.getPixels(px, 0, w, 0, 0, w, h);
+            int l = w, t = h, r = -1, bt = -1;
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    if ((px[y * w + x] >>> 24) > 24) {
+                        if (x < l) l = x;
+                        if (x > r) r = x;
+                        if (y < t) t = y;
+                        if (y > bt) bt = y;
+                    }
+                }
+            }
+            if (r < l || bt < t) return b;
+            int cw = r - l + 1, ch = bt - t + 1;
+            if (cw > w * 0.94f && ch > h * 0.94f) return b;
+            int s = Math.max(cw, ch);
+            Bitmap o = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(o);
+            cv.drawBitmap(b, s / 2f - (l + r) / 2f, s / 2f - (t + bt) / 2f, null);
+            return o;
+        } catch (Throwable e) {
+            return b;
+        }
+    }
+
+    // অ্যাপের নিজের আইকন (Adaptive আইকন হলে পুরো ভরাট করে আঁকা)
     static Bitmap appIcon(Context c) {
         try {
             PackageManager pm = c.getPackageManager();
             Drawable dr = c.getApplicationInfo().loadIcon(pm);
-            int s = 192;
+            int s = 256;
             Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
             Canvas cv = new Canvas(b);
+            if (Build.VERSION.SDK_INT >= 26 && dr instanceof AdaptiveIconDrawable) {
+                AdaptiveIconDrawable ad = (AdaptiveIconDrawable) dr;
+                int ex = s / 4;
+                Drawable bg = ad.getBackground(), fg = ad.getForeground();
+                if (bg != null) { bg.setBounds(-ex, -ex, s + ex, s + ex); bg.draw(cv); }
+                if (fg != null) { fg.setBounds(-ex, -ex, s + ex, s + ex); fg.draw(cv); }
+                return b;
+            }
             dr.setBounds(0, 0, s, s);
             dr.draw(cv);
-            return b;
+            return trim(b);
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    // গলন্ত তুষারের টুপি (প্রতি ফ্রেমে নতুন করে আঁকা হয়, তাই নড়ে-গলে)
+    static void meltCap(Path path, float l, float r, float topY, float baseY, float[] bump, float[] dep, float[] ph,
+                        float t, float d, float[] tipX, float[] tipY) {
+        path.reset();
+        path.moveTo(l, baseY);
+        float cw = Math.min(14 * d, (r - l) * 0.1f);
+        path.quadTo(l - 3 * d, topY + 1 * d, l + cw, topY);
+        int n = bump.length;
+        float seg = (r - l - 2 * cw) / n;
+        for (int i = 0; i < n; i++) {
+            float x0 = l + cw + seg * i;
+            path.quadTo(x0 + seg / 2f, topY - bump[i] - S(t * 0.9f + i * 1.3f) * 0.8f * d, x0 + seg, topY);
+        }
+        path.quadTo(r + 3 * d, topY + 1 * d, r, baseY);
+        int m = dep.length;
+        float s2 = (r - l) / m;
+        for (int i = 0; i < m; i++) {
+            float xe = r - s2 * (i + 1);
+            float dd = dep[i] * (0.65f + 0.5f * (0.5f + 0.5f * S(t * (0.8f + (i % 3) * 0.35f) + ph[i])));
+            path.quadTo(xe + s2 / 2f, baseY + dd, xe, baseY - (i % 2) * 1.2f * d);
+            tipX[i] = xe + s2 / 2f;
+            tipY[i] = baseY + dd * 0.5f;
+        }
+        path.close();
+    }
+
+    // পানির ফোঁটা: প্রথমে ঝুলে বড় হয়, তারপর পড়ে, নিচে ছিটকে মিলিয়ে যায়
+    // q = {x, y, গতি, বয়স, অবস্থা}
+    static void drops(Canvas c, ArrayList<float[]> list, float dt, float floor, Paint p, Paint st, float d, float size) {
+        for (int i = list.size() - 1; i >= 0; i--) {
+            float[] q = list.get(i);
+            q[3] += dt;
+            if (q[4] == 0f) {
+                boolean fall = q[3] >= 0.45f;
+                float rr = size * d * (fall ? 1f : Math.max(0.2f, q[3] / 0.45f));
+                if (fall) { q[2] += 1000 * d * dt; q[1] += q[2] * dt; }
+                if (q[1] > floor) { q[4] = 1f; q[3] = 0f; q[1] = floor; continue; }
+                p.setColor(fall ? 0x559ACFF3 : 0x889ACFF3);
+                if (fall) c.drawOval(q[0] - rr * 0.55f, q[1] - rr * 3.4f, q[0] + rr * 0.55f, q[1], p);
+                else c.drawOval(q[0] - rr * 0.7f, q[1] - rr * 1.9f, q[0] + rr * 0.7f, q[1], p);
+                p.setColor(0xCC9ACFF3);
+                c.drawCircle(q[0], q[1], rr, p);
+                p.setColor(0xFFFFFFFF);
+                c.drawCircle(q[0] - rr * 0.3f, q[1] - rr * 0.3f, rr * 0.35f, p);
+            } else {
+                float a = q[3] / 0.35f;
+                if (a >= 1f) { list.remove(i); continue; }
+                st.setStrokeWidth(1.1f * d);
+                st.setColor(Color.argb((int) (190 * (1 - a)), 154, 207, 243));
+                float k = size / 2.6f;
+                float sx = (3 + 10 * a) * k * d, sy = (1.2f + 2.5f * a) * k * d;
+                c.drawOval(q[0] - sx, q[1] - sy, q[0] + sx, q[1] + sy, st);
+            }
         }
     }
 
@@ -512,7 +640,7 @@ public final class gift {
 
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
             super.onSizeChanged(w, h, ow, oh);
-            f = new float[46 * 4];
+            f = new float[36 * 4];
             for (int i = 0; i < f.length; i += 4) {
                 f[i] = r.nextFloat() * w;
                 f[i + 1] = r.nextFloat() * h;
@@ -542,7 +670,7 @@ public final class gift {
         }
     }
 
-    // ============================ বরফ ফাটার ইফেক্ট ============================
+    // ============================ বরফ ফাটার ইফেক্ট (৫০% ছোট, শুধু ছোঁয়ার জায়গায়) ============================
     static final class Crack {
         final float x, y, born;
         final float[][] br;
@@ -552,17 +680,16 @@ public final class gift {
             this.x = x;
             this.y = y;
             this.born = born;
-            int n = 7;
+            int n = 6;
             br = new float[n][];
             for (int i = 0; i < n; i++) {
                 float ang = (float) (i * Math.PI * 2 / n + r.nextFloat() * 0.6f);
-                int segs = 3;
-                float[] pts = new float[(segs + 1) * 2];
+                float[] pts = new float[8];
                 float px = x, py = y;
                 pts[0] = px;
                 pts[1] = py;
-                for (int s = 1; s <= segs; s++) {
-                    float len = (10 + r.nextFloat() * 14) * d;
+                for (int s = 1; s <= 3; s++) {
+                    float len = (5 + r.nextFloat() * 6) * d;
                     ang += (r.nextFloat() - 0.5f) * 0.9f;
                     px += C(ang) * len;
                     py += S(ang) * len;
@@ -571,41 +698,43 @@ public final class gift {
                 }
                 br[i] = pts;
             }
-            sh = new float[10 * 4];
+            sh = new float[6 * 4];
             for (int i = 0; i < sh.length; i += 4) {
                 sh[i] = (float) (r.nextFloat() * Math.PI * 2);
-                sh[i + 1] = (60 + r.nextFloat() * 140) * d;
-                sh[i + 2] = (2 + r.nextFloat() * 3) * d;
+                sh[i + 1] = (25 + r.nextFloat() * 35) * d;
+                sh[i + 2] = (1.2f + r.nextFloat() * 1.3f) * d;
                 sh[i + 3] = r.nextFloat() * 360f;
             }
         }
 
         boolean draw(Canvas c, float t, Paint p, Paint st, float d) {
             float a = t - born;
-            if (a > 0.9f) return false;
-            float g = Math.min(1f, a / 0.16f);
-            float al = a < 0.3f ? 1f : Math.max(0f, 1f - (a - 0.3f) / 0.6f);
+            if (a > 0.75f) return false;
+            float g = Math.min(1f, a / 0.12f);
+            float al = a < 0.25f ? 1f : Math.max(0f, 1f - (a - 0.25f) / 0.5f);
             st.setStrokeCap(Paint.Cap.ROUND);
             for (float[] pts : br) {
                 for (int s = 0; s + 3 < pts.length; s += 2) {
                     float x1 = x + (pts[s] - x) * g, y1 = y + (pts[s + 1] - y) * g;
                     float x2 = x + (pts[s + 2] - x) * g, y2 = y + (pts[s + 3] - y) * g;
-                    st.setStrokeWidth(2.4f * d);
-                    st.setColor(Color.argb((int) (220 * al), 255, 255, 255));
+                    st.setStrokeWidth(1.8f * d);
+                    st.setColor(Color.argb((int) (210 * al), 255, 255, 255));
                     c.drawLine(x1, y1, x2, y2, st);
-                    st.setStrokeWidth(1f * d);
-                    st.setColor(Color.argb((int) (200 * al), 110, 170, 225));
+                    st.setStrokeWidth(0.8f * d);
+                    st.setColor(Color.argb((int) (190 * al), 110, 170, 225));
                     c.drawLine(x1, y1, x2, y2, st);
                 }
             }
-            st.setStrokeWidth(2f * d);
-            st.setColor(Color.argb((int) (170 * al), 255, 255, 255));
-            c.drawCircle(x, y, (8 + a * 70) * d, st);
-            p.setColor(Color.argb((int) (230 * al), 225, 242, 255));
+            st.setStrokeWidth(1.4f * d);
+            st.setColor(Color.argb((int) (120 * al), 255, 255, 255));
+            c.drawCircle(x, y, (4 + a * 24) * d, st);
+            p.setColor(Color.argb((int) (200 * al), 255, 255, 255));
+            c.drawCircle(x, y, 2.2f * d, p);
+            p.setColor(Color.argb((int) (220 * al), 225, 242, 255));
             for (int i = 0; i < sh.length; i += 4) {
                 float dist = sh[i + 1] * a;
                 float sx = x + C(sh[i]) * dist;
-                float sy = y + S(sh[i]) * dist + 260 * d * a * a;
+                float sy = y + S(sh[i]) * dist + 120 * d * a * a;
                 float z = sh[i + 2];
                 c.save();
                 c.rotate(sh[i + 3] + a * 400f, sx, sy);
@@ -620,18 +749,21 @@ public final class gift {
     static final class IceCard extends FrameLayout {
         static final float TOP = 10f;
         final float d;
-        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint st = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);   // শুধু রঙ
+        final Paint sh = new Paint(Paint.ANTI_ALIAS_FLAG);  // শুধু গ্রেডিয়েন্ট (সবসময় পুরো অস্বচ্ছ)
+        final Paint st = new Paint(Paint.ANTI_ALIAS_FLAG);  // দাগ
         final Random rnd = new Random(11);
         final Path body = new Path(), cap = new Path(), tmp = new Path(), bottom = new Path(), frostP = new Path();
         final RectF rf = new RectF();
         final Matrix mx = new Matrix();
         LinearGradient bodyG, shineG, capG, iceG;
-        float[] icX, icL, icW, frost, flakes, spark;
+        float[] icX, icL, icW, frost, flakes, spark, run;
+        final float[] bump = new float[7], dep = new float[10], ph = new float[10], tipX = new float[10], tipY = new float[10];
+        final float[] botY = new float[8], botP = new float[8];
         final ArrayList<float[]> drops = new ArrayList<float[]>();
         final ArrayList<Crack> cracks = new ArrayList<Crack>();
         final long t0 = SystemClock.uptimeMillis();
-        float lastD, nextDrip = 0.6f, capBot;
+        float lastD, nextDrip = 0.5f, capBot;
         boolean live;
         int W, H;
 
@@ -647,7 +779,7 @@ public final class gift {
                     o.setRoundRect(0, (int) (TOP * d), v.getWidth(), v.getHeight(), 26 * d);
                 }
             });
-            setElevation(14 * d);
+            setElevation(12 * d);
         }
 
         float now() { return (SystemClock.uptimeMillis() - t0) / 1000f; }
@@ -666,147 +798,148 @@ public final class gift {
             rf.set(0, top, w, h);
             body.addRoundRect(rf, 26 * d, 26 * d, Path.Direction.CW);
             bodyG = new LinearGradient(0, top, 0, h, new int[]{0xFFF1F9FF, 0xFFD6ECFC, 0xFFB9DBF5}, null, Shader.TileMode.CLAMP);
-            shineG = new LinearGradient(0, 0, w * 0.45f, h * 0.35f, new int[]{0x00FFFFFF, 0x70FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
-
-            // উপরের জমাট তুষার
-            cap.reset();
+            shineG = new LinearGradient(0, 0, w * 0.45f, h * 0.35f, new int[]{0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
             capBot = top + 20 * d;
-            cap.moveTo(-3 * d, capBot);
-            cap.quadTo(-6 * d, top - 2 * d, 16 * d, top - 5 * d);
-            int n = 7;
-            float seg = (w - 32 * d) / n;
-            for (int i = 0; i < n; i++) {
-                float x0 = 16 * d + seg * i;
-                cap.quadTo(x0 + seg / 2f, top - (9 + r.nextFloat() * 7) * d, x0 + seg, top - (3 + r.nextFloat() * 3) * d);
-            }
-            cap.quadTo(w + 6 * d, top - 2 * d, w + 3 * d, capBot);
-            int m = 9;
-            float seg2 = (w + 6 * d) / m;
-            for (int i = 0; i < m; i++) {
-                float x1 = w + 3 * d - seg2 * (i + 1);
-                cap.quadTo(x1 + seg2 / 2f, capBot + (6 + r.nextFloat() * 10) * d, x1, capBot - r.nextFloat() * 3 * d);
-            }
-            cap.close();
             capG = new LinearGradient(0, top - 12 * d, 0, capBot + 14 * d,
                     new int[]{0xFFFFFFFF, 0xFFF4FAFF, 0xFFDCEEFB}, null, Shader.TileMode.CLAMP);
-            iceG = new LinearGradient(0, capBot - 2 * d, 0, capBot + 36 * d, 0xFFFFFFFF, 0x88A9D6F5, Shader.TileMode.CLAMP);
+            iceG = new LinearGradient(0, capBot - 2 * d, 0, capBot + 36 * d, 0xFFFFFFFF, 0xFFA9D6F5, Shader.TileMode.CLAMP);
+            for (int i = 0; i < bump.length; i++) bump[i] = (4 + r.nextFloat() * 6) * d;
+            for (int i = 0; i < dep.length; i++) { dep[i] = (8 + r.nextFloat() * 12) * d; ph[i] = r.nextFloat() * 6.28f; }
+            for (int i = 0; i < botY.length; i++) { botY[i] = (31 + r.nextFloat() * 5) * d; botP[i] = r.nextFloat() * 6.28f; }
 
-            // বরফের ঝুলন্ত দণ্ড (icicle)
-            int k = 7;
+            int k = 6;
             icX = new float[k];
             icL = new float[k];
             icW = new float[k];
             for (int i = 0; i < k; i++) {
-                icX[i] = w * (0.07f + 0.86f * (i + 0.2f + r.nextFloat() * 0.6f) / k);
-                icL[i] = (12 + r.nextFloat() * 22) * d;
+                icX[i] = w * (0.08f + 0.84f * (i + 0.2f + r.nextFloat() * 0.6f) / k);
+                icL[i] = (12 + r.nextFloat() * 20) * d;
                 icW[i] = (3.5f + r.nextFloat() * 3f) * d;
             }
 
-            // নিচের তুষার
-            bottom.reset();
-            bottom.moveTo(0, h);
-            bottom.lineTo(0, h - 12 * d);
-            int b = 8;
-            float seg3 = w / (float) b;
-            for (int i = 0; i < b; i++) {
-                float x0 = seg3 * i;
-                bottom.quadTo(x0 + seg3 / 2f, h - (18 + r.nextFloat() * 8) * d, x0 + seg3, h - (10 + r.nextFloat() * 4) * d);
-            }
-            bottom.lineTo(w, h);
-            bottom.close();
-
-            frost = new float[70 * 3];
+            frost = new float[60 * 3];
             for (int i = 0; i < frost.length; i += 3) {
-                frost[i] = r.nextFloat() * w;
-                frost[i + 1] = top + r.nextFloat() * (h - top);
-                frost[i + 2] = (0.6f + r.nextFloat() * 1.8f) * d;
+                frost[i] = 12 * d + r.nextFloat() * (w - 24 * d);
+                frost[i + 1] = top + 12 * d + r.nextFloat() * (h - top - 24 * d);
+                frost[i + 2] = (0.6f + r.nextFloat() * 1.6f) * d;
             }
             frostP.reset();
             for (int i = 0; i < 6; i++) {
-                float px = r.nextFloat() * w, py = top + r.nextFloat() * (h - top);
+                float px = 20 * d + r.nextFloat() * (w - 40 * d), py = top + 30 * d + r.nextFloat() * (h - top - 60 * d);
                 frostP.moveTo(px, py);
                 for (int s = 0; s < 4; s++) {
-                    px += (r.nextFloat() - 0.5f) * 40 * d;
-                    py += (r.nextFloat() - 0.5f) * 40 * d;
+                    px = Math.max(12 * d, Math.min(w - 12 * d, px + (r.nextFloat() - 0.5f) * 36 * d));
+                    py = Math.max(top + 12 * d, Math.min(h - 12 * d, py + (r.nextFloat() - 0.5f) * 36 * d));
                     frostP.lineTo(px, py);
                 }
             }
-            flakes = new float[16 * 4];
+            flakes = new float[14 * 4];
             for (int i = 0; i < flakes.length; i += 4) {
                 flakes[i] = r.nextFloat() * w;
                 flakes[i + 1] = top + r.nextFloat() * (h - top);
                 flakes[i + 2] = (12 + r.nextFloat() * 30) * d;
-                flakes[i + 3] = (1f + r.nextFloat() * 2.2f) * d;
+                flakes[i + 3] = (1f + r.nextFloat() * 2f) * d;
             }
             spark = new float[8 * 3];
             for (int i = 0; i < spark.length; i += 3) {
-                spark[i] = r.nextFloat() * w;
-                spark[i + 1] = top + r.nextFloat() * (h - top);
+                spark[i] = 16 * d + r.nextFloat() * (w - 32 * d);
+                spark[i + 1] = top + 16 * d + r.nextFloat() * (h - top - 32 * d);
                 spark[i + 2] = r.nextFloat() * 6.28f;
+            }
+            // বর্ডার বেয়ে গড়িয়ে পড়া পানি: পাশ, y, গতি, আকার
+            run = new float[4 * 4];
+            for (int i = 0; i < run.length; i += 4) {
+                run[i] = (i / 4) % 2;
+                run[i + 1] = capBot + r.nextFloat() * (h - capBot - 40 * d);
+                run[i + 2] = (8 + r.nextFloat() * 16) * d;
+                run[i + 3] = (1.6f + r.nextFloat() * 1.2f) * d;
             }
         }
 
-        float melt(int i, float t) { return icL[i] * (0.8f + 0.2f * (0.5f + 0.5f * S(t * 1.4f + i * 1.9f))); }
+        void buildBottom(float t) {
+            float w = W, h = H, R = 26 * d;
+            bottom.reset();
+            bottom.moveTo(0, h - 28 * d);
+            int b = botY.length;
+            float seg = w / b;
+            for (int i = 0; i < b; i++) {
+                float x0 = seg * i;
+                float yEnd = (i == b - 1) ? h - 28 * d : h - (28 + (i % 2) * 2) * d;
+                bottom.quadTo(x0 + seg / 2f, h - botY[i] - S(t * 0.8f + botP[i]) * 1.6f * d, x0 + seg, yEnd);
+            }
+            bottom.lineTo(w, h - R);
+            rf.set(w - 2 * R, h - 2 * R, w, h);
+            bottom.arcTo(rf, 0, 90, false);
+            bottom.lineTo(R, h);
+            rf.set(0, h - 2 * R, 2 * R, h);
+            bottom.arcTo(rf, 90, 90, false);
+            bottom.close();
+        }
 
         @Override protected void onDraw(Canvas c) {
             if (bodyG == null) return;
             float t = now();
-            p.setShader(bodyG);
-            c.drawPath(body, p);
-            p.setShader(null);
+            float top = TOP * d;
 
-            c.save();
-            c.clipPath(body);
+            sh.setShader(bodyG);
+            c.drawPath(body, sh);
             p.setColor(0x80FFFFFF);
             for (int i = 0; i < frost.length; i += 3) c.drawCircle(frost[i], frost[i + 1], frost[i + 2], p);
             st.setStrokeWidth(1f * d);
             st.setColor(0x45FFFFFF);
             c.drawPath(frostP, st);
-            float sx = ((t % 3.8f) / 3.8f) * W * 2.0f - W * 0.7f;
-            mx.setTranslate(sx, 0);
+            // চকচকে আলো (clip ছাড়া, বডির আকারেই আঁকা — দ্রুত)
+            mx.setTranslate(((t % 3.8f) / 3.8f) * W * 2.0f - W * 0.7f, 0);
             shineG.setLocalMatrix(mx);
-            p.setShader(shineG);
-            c.drawRect(0, 0, W, H, p);
-            p.setShader(null);
-            p.setColor(0xEEFFFFFF);
+            sh.setShader(shineG);
+            c.drawPath(body, sh);
+
+            buildBottom(t);
+            p.setColor(0xF5FFFFFF);
             c.drawPath(bottom, p);
-            c.restore();
+            st.setStrokeWidth(1f * d);
+            st.setColor(0x55A8CBE8);
+            c.drawPath(bottom, st);
 
             st.setStrokeWidth(3.2f * d);
             st.setColor(0xD9FFFFFF);
-            rf.set(2.6f * d, TOP * d + 2.6f * d, W - 2.6f * d, H - 2.6f * d);
+            rf.set(2.6f * d, top + 2.6f * d, W - 2.6f * d, H - 2.6f * d);
             c.drawRoundRect(rf, 24 * d, 24 * d, st);
             st.setStrokeWidth(1.4f * d);
             st.setColor(0xFF7DB4E0);
-            rf.set(0.7f * d, TOP * d + 0.7f * d, W - 0.7f * d, H - 0.7f * d);
+            rf.set(0.7f * d, top + 0.7f * d, W - 0.7f * d, H - 0.7f * d);
             c.drawRoundRect(rf, 26 * d, 26 * d, st);
 
-            // গলতে থাকা icicle
+            sh.setShader(iceG);
             for (int i = 0; i < icX.length; i++) {
-                float len = melt(i, t);
+                float len = icL[i] * (0.75f + 0.25f * (0.5f + 0.5f * S(t * 1.4f + i * 1.9f)));
                 float x = icX[i], y0 = capBot - 2 * d, wob = S(t * 2f + i) * 0.8f * d;
                 tmp.reset();
                 tmp.moveTo(x - icW[i], y0);
                 tmp.quadTo(x - icW[i] * 0.4f, y0 + len * 0.6f, x + wob, y0 + len);
                 tmp.quadTo(x + icW[i] * 0.4f, y0 + len * 0.6f, x + icW[i], y0);
                 tmp.close();
-                p.setShader(iceG);
-                c.drawPath(tmp, p);
-                p.setShader(null);
+                c.drawPath(tmp, sh);
                 p.setColor(0xFFFFFFFF);
                 c.drawCircle(x + wob, y0 + len - 1.5f * d, 1.1f * d, p);
             }
-            p.setShader(capG);
-            c.drawPath(cap, p);
-            p.setShader(null);
+            meltCap(cap, -3 * d, W + 3 * d, top - 4 * d, capBot, bump, dep, ph, t, d, tipX, tipY);
+            sh.setShader(capG);
+            c.drawPath(cap, sh);
             st.setStrokeWidth(1f * d);
             st.setColor(0x66A8CBE8);
             c.drawPath(cap, st);
 
-            if (t > nextDrip && icX.length > 0) {
-                int i = rnd.nextInt(icX.length);
-                drops.add(new float[]{icX[i], capBot - 2 * d + melt(i, t), 0f, 0f, 0f});
-                nextDrip = t + 0.35f + rnd.nextFloat() * 0.9f;
+            if (t > nextDrip && drops.size() < 14) {
+                if (rnd.nextBoolean()) {
+                    int i = rnd.nextInt(icX.length);
+                    float len = icL[i] * (0.75f + 0.25f * (0.5f + 0.5f * S(t * 1.4f + i * 1.9f)));
+                    drops.add(new float[]{icX[i], capBot - 2 * d + len, 0f, 0f, 0f});
+                } else {
+                    int i = 1 + rnd.nextInt(dep.length - 2);
+                    drops.add(new float[]{tipX[i], tipY[i], 0f, 0f, 0f});
+                }
+                nextDrip = t + 0.3f + rnd.nextFloat() * 0.7f;
             }
         }
 
@@ -821,39 +954,31 @@ public final class gift {
             for (int i = 0; i < flakes.length; i += 4) {
                 flakes[i + 1] += flakes[i + 2] * dt;
                 flakes[i] += S(t * 1.2f + i) * 10 * d * dt;
-                if (flakes[i + 1] > H) { flakes[i + 1] = TOP * d; flakes[i] = rnd.nextFloat() * W; }
+                if (flakes[i + 1] > H - 24 * d) { flakes[i + 1] = TOP * d + 20 * d; flakes[i] = rnd.nextFloat() * W; }
                 c.drawCircle(flakes[i], flakes[i + 1], flakes[i + 3], p);
             }
 
-            // গলে পড়া পানির ফোঁটা
-            for (int i = drops.size() - 1; i >= 0; i--) {
-                float[] q = drops.get(i);
-                q[3] += dt;
-                if (q[4] == 0f) {
-                    float rr = 2.6f * d;
-                    boolean fall = q[3] >= 0.35f;
-                    if (!fall) rr = 2.6f * d * (q[3] / 0.35f);
-                    else { q[2] += 1100 * d * dt; q[1] += q[2] * dt; }
-                    if (q[1] > H - 8 * d) { q[4] = 1f; q[3] = 0f; continue; }
-                    if (fall) {
-                        p.setColor(0x559ACFF3);
-                        c.drawOval(q[0] - rr * 0.6f, q[1] - rr * 3.2f, q[0] + rr * 0.6f, q[1], p);
-                    }
-                    p.setColor(0xCC9ACFF3);
-                    c.drawCircle(q[0], q[1], rr, p);
-                    p.setColor(0xFFFFFFFF);
-                    c.drawCircle(q[0] - rr * 0.3f, q[1] - rr * 0.3f, rr * 0.35f, p);
-                } else {
-                    float a = q[3] / 0.4f;
-                    if (a >= 1f) { drops.remove(i); continue; }
-                    st.setStrokeWidth(1.2f * d);
-                    st.setColor(Color.argb((int) (200 * (1 - a)), 154, 207, 243));
-                    c.drawOval(q[0] - (4 + 14 * a) * d, q[1] - (1.5f + 3 * a) * d,
-                            q[0] + (4 + 14 * a) * d, q[1] + (1.5f + 3 * a) * d, st);
+            // বর্ডার বেয়ে গলে পড়া পানি
+            for (int i = 0; i < run.length; i += 4) {
+                run[i + 1] += run[i + 2] * dt;
+                if (run[i + 1] > H - 32 * d) {
+                    float x0 = run[i] == 0f ? 2.6f * d : W - 2.6f * d;
+                    if (drops.size() < 16) drops.add(new float[]{x0, run[i + 1], 120 * d, 1f, 0f});
+                    run[i + 1] = capBot + rnd.nextFloat() * 30 * d;
+                    run[i + 2] = (8 + rnd.nextFloat() * 16) * d;
                 }
+                float x = run[i] == 0f ? 2.6f * d : W - 2.6f * d, y = run[i + 1], rr = run[i + 3];
+                st.setStrokeWidth(rr * 0.9f);
+                st.setColor(0x449ACFF3);
+                c.drawLine(x, y - 22 * d, x, y, st);
+                p.setColor(0xCC9ACFF3);
+                c.drawOval(x - rr, y - rr * 1.7f, x + rr, y + rr, p);
+                p.setColor(0xFFFFFFFF);
+                c.drawCircle(x - rr * 0.3f, y - rr * 0.4f, rr * 0.35f, p);
             }
 
-            // ঝিকিমিকি
+            drops(c, drops, dt, H - 30 * d, p, st, d, 2.6f);
+
             st.setStrokeCap(Paint.Cap.ROUND);
             for (int i = 0; i < spark.length; i += 3) {
                 float s = S(t * 2.3f + spark[i + 2]);
@@ -874,7 +999,7 @@ public final class gift {
         @Override public boolean dispatchTouchEvent(MotionEvent e) {
             try {
                 if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    if (cracks.size() > 6) cracks.remove(0);
+                    if (cracks.size() > 4) cracks.remove(0);
                     cracks.add(new Crack(e.getX(), e.getY(), now(), d, rnd));
                 }
             } catch (Throwable t) { }
@@ -886,16 +1011,18 @@ public final class gift {
     static final class FeatureBox extends FrameLayout {
         final float d;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint sh = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint st = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Path body = new Path(), cap = new Path(), tmp = new Path();
         final RectF rf = new RectF();
         final Matrix mx = new Matrix();
         final Random rnd = new Random(3);
         final ArrayList<float[]> drops = new ArrayList<float[]>();
+        final float[] bump = new float[6], dep = new float[8], ph = new float[8], tipX = new float[8], tipY = new float[8];
         LinearGradient fill, shine, iceG;
         float[] icX, icL;
         final long t0 = SystemClock.uptimeMillis();
-        float last, next = 1.2f, top, capB;
+        float last, next = 1.0f, top, capB;
         boolean live;
         int W, H;
 
@@ -920,29 +1047,14 @@ public final class gift {
             body.reset();
             rf.set(0, top, w, h);
             body.addRoundRect(rf, 18 * d, 18 * d, Path.Direction.CW);
-            fill = new LinearGradient(0, top, 0, h, new int[]{0xF7FFFFFF, 0xE6EEF7FE, 0xD9E1F0FC}, null, Shader.TileMode.CLAMP);
-            shine = new LinearGradient(0, 0, w * 0.3f, h * 0.6f, new int[]{0x00FFFFFF, 0x55FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
+            fill = new LinearGradient(0, top, 0, h, new int[]{0xFFFBFDFF, 0xFFEEF6FE, 0xFFE0EEFB}, null, Shader.TileMode.CLAMP);
+            shine = new LinearGradient(0, 0, w * 0.3f, h * 0.6f, new int[]{0x00FFFFFF, 0x77FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
             capB = top + 8 * d;
-            cap.reset();
-            cap.moveTo(4 * d, capB);
-            cap.quadTo(2 * d, top - 3 * d, 14 * d, top - 4 * d);
-            int n = 6;
-            float seg = (w - 28 * d) / n;
-            for (int i = 0; i < n; i++) {
-                float x0 = 14 * d + seg * i;
-                cap.quadTo(x0 + seg / 2f, top - (5 + r.nextFloat() * 4) * d, x0 + seg, top - (2 + r.nextFloat() * 2) * d);
-            }
-            cap.quadTo(w - 2 * d, top - 3 * d, w - 4 * d, capB);
-            int m = 7;
-            float seg2 = (w - 8 * d) / m;
-            for (int i = 0; i < m; i++) {
-                float x1 = w - 4 * d - seg2 * (i + 1);
-                cap.quadTo(x1 + seg2 / 2f, capB + (4 + r.nextFloat() * 6) * d, x1, capB - r.nextFloat() * 2 * d);
-            }
-            cap.close();
+            for (int i = 0; i < bump.length; i++) bump[i] = (3 + r.nextFloat() * 4) * d;
+            for (int i = 0; i < dep.length; i++) { dep[i] = (5 + r.nextFloat() * 8) * d; ph[i] = r.nextFloat() * 6.28f; }
             icX = new float[]{w * 0.10f, w * 0.74f, w * 0.83f, w * 0.91f};
             icL = new float[]{9 * d, 14 * d, 21 * d, 12 * d};
-            iceG = new LinearGradient(0, capB - 2 * d, 0, capB + 24 * d, 0xFFFFFFFF, 0x88A9D6F5, Shader.TileMode.CLAMP);
+            iceG = new LinearGradient(0, capB - 2 * d, 0, capB + 24 * d, 0xFFFFFFFF, 0xFFA9D6F5, Shader.TileMode.CLAMP);
         }
 
         @Override protected void onDraw(Canvas c) {
@@ -954,17 +1066,12 @@ public final class gift {
             p.setColor(0x262D6A9E);
             rf.set(1 * d, top + 3 * d, W - 1 * d, H + 3 * d);
             c.drawRoundRect(rf, 18 * d, 18 * d, p);
-            p.setShader(fill);
-            c.drawPath(body, p);
-            p.setShader(null);
-            c.save();
-            c.clipPath(body);
+            sh.setShader(fill);
+            c.drawPath(body, sh);
             mx.setTranslate(((t % 5f) / 5f) * W * 2f - W * 0.6f, 0);
             shine.setLocalMatrix(mx);
-            p.setShader(shine);
-            c.drawRect(0, 0, W, H, p);
-            p.setShader(null);
-            c.restore();
+            sh.setShader(shine);
+            c.drawPath(body, sh);
             st.setStrokeWidth(2.2f * d);
             st.setColor(0xE6FFFFFF);
             rf.set(1.1f * d, top + 1.1f * d, W - 1.1f * d, H - 1.1f * d);
@@ -974,36 +1081,34 @@ public final class gift {
             rf.set(0, top, W, H);
             c.drawRoundRect(rf, 18 * d, 18 * d, st);
 
+            sh.setShader(iceG);
             for (int i = 0; i < icX.length; i++) {
-                float len = icL[i] * (0.78f + 0.22f * (0.5f + 0.5f * S(t * 1.6f + i * 2.1f)));
+                float len = icL[i] * (0.75f + 0.25f * (0.5f + 0.5f * S(t * 1.6f + i * 2.1f)));
                 float x = icX[i], y0 = capB - 2 * d, wd = 3.2f * d;
                 tmp.reset();
                 tmp.moveTo(x - wd, y0);
                 tmp.quadTo(x - wd * 0.3f, y0 + len * 0.6f, x, y0 + len);
                 tmp.quadTo(x + wd * 0.3f, y0 + len * 0.6f, x + wd, y0);
                 tmp.close();
-                p.setShader(iceG);
-                c.drawPath(tmp, p);
-                p.setShader(null);
+                c.drawPath(tmp, sh);
             }
+            meltCap(cap, 4 * d, W - 4 * d, top - 2 * d, capB, bump, dep, ph, t, d, tipX, tipY);
             p.setColor(0xFFFFFFFF);
             c.drawPath(cap, p);
             st.setColor(0x55A8CBE8);
             c.drawPath(cap, st);
 
-            if (t > next) {
-                int i = rnd.nextInt(icX.length);
-                drops.add(new float[]{icX[i], capB - 2 * d + icL[i] * 0.9f, 0f});
-                next = t + 1.4f + rnd.nextFloat() * 1.2f;
+            if (t > next && drops.size() < 8) {
+                if (rnd.nextBoolean()) {
+                    int i = rnd.nextInt(icX.length);
+                    drops.add(new float[]{icX[i], capB - 2 * d + icL[i] * 0.85f, 0f, 0f, 0f});
+                } else {
+                    int i = 1 + rnd.nextInt(dep.length - 2);
+                    drops.add(new float[]{tipX[i], tipY[i], 0f, 0f, 0f});
+                }
+                next = t + 0.9f + rnd.nextFloat() * 1.1f;
             }
-            for (int i = drops.size() - 1; i >= 0; i--) {
-                float[] q = drops.get(i);
-                q[2] += 900 * d * dt;
-                q[1] += q[2] * dt;
-                if (q[1] > H - 5 * d) { drops.remove(i); continue; }
-                p.setColor(0xAA9ACFF3);
-                c.drawCircle(q[0], q[1], 2.2f * d, p);
-            }
+            drops(c, drops, dt, H - 6 * d, p, st, d, 2.1f);
             if (live) postInvalidateOnAnimation();
         }
     }
@@ -1014,15 +1119,15 @@ public final class gift {
         final Bitmap a, b;
         int idx = 0;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint sh = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         final Paint st = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        final Path clip = new Path(), tmp = new Path();
+        final Path tmp = new Path();
         final RectF rf = new RectF();
-        final Rect src = new Rect();
         final Matrix mx = new Matrix();
         final Handler h = new Handler(Looper.getMainLooper());
         SweepGradient ring;
         RadialGradient glow;
+        BitmapShader sa, sb;
         float cx, cy, R;
         final long t0 = SystemClock.uptimeMillis();
         boolean live;
@@ -1059,13 +1164,13 @@ public final class gift {
                             }).start();
                     return;
                 }
-                animate().rotationY(90f).setStartDelay(0).setDuration(200).setInterpolator(new AccelerateInterpolator())
+                animate().rotationY(90f).setStartDelay(0).setDuration(180).setInterpolator(new AccelerateInterpolator())
                         .withEndAction(new Runnable() {
                             @Override public void run() {
                                 idx ^= 1;
                                 setRotationY(-90f);
                                 invalidate();
-                                animate().rotationY(0f).setStartDelay(0).setDuration(340)
+                                animate().rotationY(0f).setStartDelay(0).setDuration(320)
                                         .setInterpolator(new OvershootInterpolator(1.8f)).start();
                             }
                         }).start();
@@ -1086,40 +1191,48 @@ public final class gift {
             super.onDetachedFromWindow();
         }
 
+        BitmapShader makeShader(Bitmap bm) {
+            if (bm == null) return null;
+            BitmapShader s = new BitmapShader(bm, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            float inner = R - 3 * d;
+            float sc = (2 * inner) / Math.min(bm.getWidth(), bm.getHeight());
+            Matrix m = new Matrix();
+            m.setScale(sc, sc);
+            m.postTranslate(cx - bm.getWidth() * sc / 2f, cy - bm.getHeight() * sc / 2f);
+            s.setLocalMatrix(m);
+            return s;
+        }
+
         @Override protected void onSizeChanged(int w, int hh, int ow, int oh) {
             super.onSizeChanged(w, hh, ow, oh);
             cx = w / 2f;
             cy = hh / 2f;
             R = Math.min(w, hh) / 2f - 5 * d;
             if (R <= 0) return;
-            clip.reset();
-            clip.addCircle(cx, cy, R - 3 * d, Path.Direction.CW);
             ring = new SweepGradient(cx, cy, new int[]{0xFFFFFFFF, 0xFF8CCBFA, 0xFF3E8FD6, 0xFFBFE6FF, 0xFFFFFFFF}, null);
             glow = new RadialGradient(cx, cy, R + 5 * d, new int[]{0x99CFEFFF, 0x00CFEFFF}, new float[]{0.7f, 1f}, Shader.TileMode.CLAMP);
+            sa = makeShader(a);
+            sb = makeShader(b);
         }
 
         @Override protected void onDraw(Canvas c) {
             if (ring == null) return;
             float t = (SystemClock.uptimeMillis() - t0) / 1000f;
+            float inner = R - 3 * d;
             c.save();
             c.translate(0, S(t * 2.2f) * 2.2f * d);
 
-            p.setShader(glow);
-            p.setAlpha((int) (255 * (0.7f + 0.3f * S(t * 3f))));
-            c.drawCircle(cx, cy, R + 5 * d, p);
-            p.setShader(null);
-            p.setAlpha(255);
+            sh.setShader(glow);
+            sh.setAlpha((int) (255 * (0.7f + 0.3f * S(t * 3f))));
+            c.drawCircle(cx, cy, R + 5 * d, sh);
+            sh.setAlpha(255);
 
-            Bitmap bm = idx == 0 ? (a != null ? a : b) : (b != null ? b : a);
-            c.save();
-            c.clipPath(clip);
-            p.setColor(0xFFDDEFFD);
-            c.drawCircle(cx, cy, R, p);
-            if (bm != null) {
-                int s = Math.min(bm.getWidth(), bm.getHeight());
-                src.set((bm.getWidth() - s) / 2, (bm.getHeight() - s) / 2, (bm.getWidth() + s) / 2, (bm.getHeight() + s) / 2);
-                rf.set(cx - R + 3 * d, cy - R + 3 * d, cx + R - 3 * d, cy + R - 3 * d);
-                c.drawBitmap(bm, src, rf, bp);
+            BitmapShader cur = idx == 0 ? (sa != null ? sa : sb) : (sb != null ? sb : sa);
+            p.setColor(0xFFFFFFFF);
+            c.drawCircle(cx, cy, inner, p);
+            if (cur != null) {
+                sh.setShader(cur);
+                c.drawCircle(cx, cy, inner, sh);
             } else {
                 p.setColor(0xFF3E8FD6);
                 p.setTextAlign(Paint.Align.CENTER);
@@ -1127,9 +1240,8 @@ public final class gift {
                 p.setFakeBoldText(true);
                 c.drawText("TK", cx, cy + R * 0.25f, p);
             }
-            p.setColor(0x40FFFFFF);
-            c.drawOval(cx - R * 0.8f, cy - R * 0.95f, cx + R * 0.8f, cy - R * 0.1f, p);
-            c.restore();
+            p.setColor(0x33FFFFFF);
+            c.drawOval(cx - inner * 0.7f, cy - inner * 0.9f, cx + inner * 0.7f, cy - inner * 0.25f, p);
 
             mx.setRotate(t * 120f, cx, cy);
             ring.setLocalMatrix(mx);
@@ -1141,7 +1253,7 @@ public final class gift {
             st.setColor(0xFF6FA8D8);
             c.drawCircle(cx, cy, R + 1.5f * d, st);
 
-            // লোগোর মাথায় তুষার + ছোট icicle
+            // লোগোর মাথায় গলন্ত তুষার
             st.setStrokeWidth(5f * d);
             st.setColor(0xFFFFFFFF);
             rf.set(cx - R - 0.5f * d, cy - R - 2 * d, cx + R + 0.5f * d, cy + R);
@@ -1150,13 +1262,13 @@ public final class gift {
             float[] angs = {215f, 240f, 270f, 300f, 325f};
             for (int i = 0; i < angs.length; i++) {
                 double ar = Math.toRadians(angs[i]);
-                c.drawCircle(cx + C(ar) * (R + 0.5f * d), cy + S(ar) * (R + 0.5f * d) - 1 * d,
-                        (2.4f + (i % 2)) * d, p);
+                float rr = (2.4f + (i % 2) + 0.5f * S(t * 1.5f + i)) * d;
+                c.drawCircle(cx + C(ar) * (R + 0.5f * d), cy + S(ar) * (R + 0.5f * d) - 1 * d, rr, p);
             }
             for (int i = 0; i < 2; i++) {
                 double ar = Math.toRadians(i == 0 ? 232 : 308);
                 float x = cx + C(ar) * R, y = cy + S(ar) * R;
-                float len = (5 + 3 * (0.5f + 0.5f * S(t * 1.7f + i * 2))) * d;
+                float len = (5 + 4 * (0.5f + 0.5f * S(t * 1.7f + i * 2))) * d;
                 tmp.reset();
                 tmp.moveTo(x - 2.2f * d, y);
                 tmp.lineTo(x, y + len);
@@ -1164,6 +1276,11 @@ public final class gift {
                 tmp.close();
                 p.setColor(0xEEFFFFFF);
                 c.drawPath(tmp, p);
+                float dp = (t * 0.7f + i * 0.5f) % 1f;
+                if (dp < 0.6f) {
+                    p.setColor(0xAA9ACFF3);
+                    c.drawCircle(x, y + len + dp * 10 * d, 1.4f * d, p);
+                }
             }
             c.restore();
             if (live) postInvalidateOnAnimation();
@@ -1370,14 +1487,18 @@ public final class gift {
         final float d;
         final String text;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint sh = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint st = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint tsh = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Path pill = new Path(), cap = new Path(), tmp = new Path();
         final RectF r = new RectF(), rf = new RectF();
         final Matrix mx = new Matrix();
+        final Random rnd = new Random(8);
+        final ArrayList<float[]> drops = new ArrayList<float[]>();
+        final float[] bump = new float[8], dep = new float[9], ph = new float[9], tipX = new float[9], tipY = new float[9];
         LinearGradient fill, shine, txtG, iceG;
-        float rad;
+        float rad, last, next = 1.2f;
         float[] icX = new float[0];
         final long t0 = SystemClock.uptimeMillis();
         boolean live;
@@ -1415,27 +1536,11 @@ public final class gift {
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
             shine = new LinearGradient(0, 0, r.height() * 1.2f, r.height(), new int[]{0x00FFFFFF, 0x99FFFFFF, 0x00FFFFFF},
                     null, Shader.TileMode.CLAMP);
-
-            float cb = r.top + 7 * d;
-            cap.reset();
-            cap.moveTo(r.left + rad * 0.5f, cb);
-            cap.quadTo(r.left + rad * 0.4f, r.top - 6 * d, r.left + rad * 0.9f, r.top - 5 * d);
-            int n = 8;
-            float x0 = r.left + rad * 0.9f, x1 = r.right - rad * 0.9f, seg = (x1 - x0) / n;
-            for (int i = 0; i < n; i++) {
-                cap.quadTo(x0 + seg * i + seg / 2f, r.top - (6 + rr.nextFloat() * 4) * d, x0 + seg * (i + 1), r.top - (2 + rr.nextFloat() * 2) * d);
-            }
-            cap.quadTo(r.right - rad * 0.4f, r.top - 6 * d, r.right - rad * 0.5f, cb);
-            float a0 = r.right - rad * 0.5f, a1 = r.left + rad * 0.5f;
-            int m = 9;
-            float seg2 = (a0 - a1) / m;
-            for (int i = 0; i < m; i++) {
-                float xe = a0 - seg2 * (i + 1);
-                cap.quadTo(xe + seg2 / 2f, cb + (3 + rr.nextFloat() * 6) * d, xe, cb - rr.nextFloat() * 2 * d);
-            }
-            cap.close();
+            for (int i = 0; i < bump.length; i++) bump[i] = (3 + rr.nextFloat() * 4) * d;
+            for (int i = 0; i < dep.length; i++) { dep[i] = (4 + rr.nextFloat() * 7) * d; ph[i] = rr.nextFloat() * 6.28f; }
             icX = new float[]{r.left + r.width() * 0.22f, r.left + r.width() * 0.58f, r.left + r.width() * 0.84f};
-            iceG = new LinearGradient(0, cb - 2 * d, 0, cb + 16 * d, 0xFFFFFFFF, 0x88A9D6F5, Shader.TileMode.CLAMP);
+            float cb = r.top + 7 * d;
+            iceG = new LinearGradient(0, cb - 2 * d, 0, cb + 16 * d, 0xFFFFFFFF, 0xFFA9D6F5, Shader.TileMode.CLAMP);
 
             float ts = r.height() * 0.42f;
             tp.setTextSize(ts);
@@ -1450,6 +1555,8 @@ public final class gift {
         @Override protected void onDraw(Canvas c) {
             if (fill == null) return;
             float t = (SystemClock.uptimeMillis() - t0) / 1000f;
+            float dt = Math.min(0.05f, Math.max(0f, t - last));
+            last = t;
             float pulse = 1f + 0.022f * S(t * 3.2f);
             c.save();
             c.scale(pulse, pulse, W / 2f, H / 2f);
@@ -1457,22 +1564,15 @@ public final class gift {
             p.setColor(0x402A6496);
             rf.set(r.left + 4 * d, r.top + 5 * d, r.right - 4 * d, r.bottom + 5 * d);
             c.drawRoundRect(rf, rad, rad, p);
-            p.setShader(fill);
-            c.drawPath(pill, p);
-            p.setShader(null);
-
-            c.save();
-            c.clipPath(pill);
+            sh.setShader(fill);
+            c.drawPath(pill, sh);
             p.setColor(0x66FFFFFF);
             rf.set(r.left + 10 * d, r.top + 3 * d, r.right - 10 * d, r.centerY());
             c.drawRoundRect(rf, rad * 0.8f, rad * 0.5f, p);
-            float sx = ((t % 2.4f) / 2.4f) * (r.width() * 1.8f) - r.width() * 0.4f;
-            mx.setTranslate(r.left + sx, 0);
+            mx.setTranslate(r.left + ((t % 2.4f) / 2.4f) * (r.width() * 1.8f) - r.width() * 0.4f, 0);
             shine.setLocalMatrix(mx);
-            p.setShader(shine);
-            c.drawRect(r, p);
-            p.setShader(null);
-            c.restore();
+            sh.setShader(shine);
+            c.drawPath(pill, sh);
 
             st.setStrokeWidth(2.6f * d);
             st.setColor(0xE6FFFFFF);
@@ -1483,6 +1583,7 @@ public final class gift {
             c.drawRoundRect(r, rad, rad, st);
 
             float cb = r.top + 7 * d;
+            sh.setShader(iceG);
             for (int i = 0; i < icX.length; i++) {
                 float len = (6 + 6 * (0.5f + 0.5f * S(t * 1.5f + i * 2.3f))) * d;
                 tmp.reset();
@@ -1490,10 +1591,9 @@ public final class gift {
                 tmp.quadTo(icX[i] - 0.8f * d, cb + len * 0.6f, icX[i], cb + len);
                 tmp.quadTo(icX[i] + 0.8f * d, cb + len * 0.6f, icX[i] + 2.6f * d, cb - 2 * d);
                 tmp.close();
-                p.setShader(iceG);
-                c.drawPath(tmp, p);
-                p.setShader(null);
+                c.drawPath(tmp, sh);
             }
+            meltCap(cap, r.left + rad * 0.5f, r.right - rad * 0.5f, r.top - 3 * d, cb, bump, dep, ph, t, d, tipX, tipY);
             p.setColor(0xFFFFFFFF);
             c.drawPath(cap, p);
             st.setStrokeWidth(1f * d);
@@ -1503,6 +1603,13 @@ public final class gift {
             float ty = r.centerY() + 3 * d - (tp.descent() + tp.ascent()) / 2f;
             c.drawText(text, W / 2f, ty + 2.6f * d, tsh);
             c.drawText(text, W / 2f, ty, tp);
+
+            if (t > next && drops.size() < 6) {
+                int i = 1 + rnd.nextInt(dep.length - 2);
+                drops.add(new float[]{tipX[i], tipY[i], 0f, 0f, 0f});
+                next = t + 1.0f + rnd.nextFloat() * 1.2f;
+            }
+            drops(c, drops, dt, r.bottom - 6 * d, p, st, d, 1.8f);
             c.restore();
             if (live) postInvalidateOnAnimation();
         }

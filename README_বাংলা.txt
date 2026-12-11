@@ -25,21 +25,19 @@ MT Manager → APK → classesN.dex → Dex Editor Plus → সার্চ এ 
 
 ⚠ "Creator By Mr TK" লেখাটা লুকানো ও সুরক্ষিত। কেউ বদলালে/মুছলে/লুকালে ডায়ালগ আর দেখাবে না।
 
-২) ফোন থেকে GitHub এ বসানো
----------------------------
-১. GitHub এ নতুন রিপোজিটরি বানান।
-২. Add file → Create new file → নামের ঘরে লিখুন:
-   classes/com/tkofficial/mrtk/patchhunter/gift.java
-   (স্ল্যাশ লিখলেই ফোল্ডার হয়ে যায়) → কোড পেস্ট → Commit
-৩. সবার শেষে আবার Create new file → নাম: .github/workflows/build.yml → পেস্ট → Commit
-৪. Actions ট্যাবে সবুজ ✓ এলে রিপোজিটরিতে output/classes.dex তৈরি হবে → সেটাতে ঢুকে Download।
-   লাল ✗ এলে এররের লেখা কপি করে আমাকে দিন।
+২) GitHub এ বসানো
+-----------------
+১. ZIP টা আগের মতোই আপনার অ্যাপ দিয়ে Upload ZIP -> Extract -> Push করুন।
+২. ⚠ রিপোজিটরিতে আগের প্রজেক্টের java ফোল্ডার (classes/com/logwar..., classes/com/tk/timertkd...)
+   থাকলে সেগুলো একবার মুছে দিন। না মুছলে সেগুলোও classes.dex এ ঢুকে যাবে।
+৩. Actions এ সবুজ ✓ এলে output/classes.dex নামান।
 
 ৩) APK তে বসানো (MT Manager)
 ----------------------------
 ১. APK খুলুন → View → classes.dex, classes2.dex ... দেখুন। পরের ফাঁকা নম্বরে
    (যেমন classes3.dex থাকলে classes4.dex নামে) ডাউনলোড করা dex যোগ করুন।
-২. লোগো: APK এর assets ফোল্ডারে MrtkLogo.png রাখুন (assets না থাকলে বানান)।
+২. লোগো: MrtkLogo.png APK এর assets ফোল্ডারে রাখুন (assets না থাকলে বানান)।
+   assets এ না পেলে ডায়ালগ নিজে পুরো APK তে এই নামের ফাইল খুঁজে নেবে।
    লোগো না দিলেও চলবে, তখন শুধু অ্যাপের আইকন দেখাবে।
 ৩. AndroidManifest দেখে মেইন (LAUNCHER) Activity খুঁজুন → তার smali → onCreate মেথড →
    invoke-super ...onCreate লাইনের ঠিক নিচে hook/hook.smali এর লাইনটা পেস্ট করুন।
