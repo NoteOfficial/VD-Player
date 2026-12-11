@@ -518,24 +518,42 @@ public final class gift {
         }
     }
 
-    // অ্যাপের নিজের আইকন (Adaptive আইকন হলে পুরো ভরাট করে আঁকা)
+    // অ্যাপের নিজের আইকন — গোল ঘর পুরো ভরাট, মূল ছবি বড় করে মাঝখানে
     static Bitmap appIcon(Context c) {
         try {
             PackageManager pm = c.getPackageManager();
             Drawable dr = c.getApplicationInfo().loadIcon(pm);
-            int s = 256;
-            Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
-            Canvas cv = new Canvas(b);
+            int s = 512;
             if (Build.VERSION.SDK_INT >= 26 && dr instanceof AdaptiveIconDrawable) {
                 AdaptiveIconDrawable ad = (AdaptiveIconDrawable) dr;
-                int ex = s / 4;
                 Drawable bg = ad.getBackground(), fg = ad.getForeground();
+                int ex = s / 4;
+                Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+                Canvas cv = new Canvas(out);
                 if (bg != null) { bg.setBounds(-ex, -ex, s + ex, s + ex); bg.draw(cv); }
-                if (fg != null) { fg.setBounds(-ex, -ex, s + ex, s + ex); fg.draw(cv); }
-                return b;
+                else cv.drawColor(Color.WHITE);
+                if (fg != null) {
+                    int L = s + 2 * ex;
+                    Bitmap fb = Bitmap.createBitmap(L, L, Bitmap.Config.ARGB_8888);
+                    fg.setBounds(0, 0, L, L);
+                    fg.draw(new Canvas(fb));
+                    Bitmap tf = trim(fb);
+                    if (tf != fb) {
+                        float box = s * 0.80f;
+                        float sc = box / Math.max(tf.getWidth(), tf.getHeight());
+                        float w = tf.getWidth() * sc, h = tf.getHeight() * sc;
+                        Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                        cv.drawBitmap(tf, null, new RectF(s / 2f - w / 2f, s / 2f - h / 2f, s / 2f + w / 2f, s / 2f + h / 2f), bp);
+                    } else {
+                        fg.setBounds(-ex, -ex, s + ex, s + ex);
+                        fg.draw(cv);
+                    }
+                }
+                return out;
             }
+            Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
             dr.setBounds(0, 0, s, s);
-            dr.draw(cv);
+            dr.draw(new Canvas(b));
             return trim(b);
         } catch (Throwable t) {
             return null;
@@ -670,78 +688,146 @@ public final class gift {
         }
     }
 
-    // ============================ বরফ ফাটার ইফেক্ট (৫০% ছোট, শুধু ছোঁয়ার জায়গায়) ============================
-    static final class Crack {
+    // ============================ কাঁচের মতো বরফ ভাঙা (ছোঁয়ার জায়গা ৫০% স্বচ্ছ) ============================
+    static final class Hole {
+        static final float HOLD = 2.8f, END = 3.6f;
         final float x, y, born;
-        final float[][] br;
+        final Path poly = new Path();
+        final float[][] rays;
+        final float[] web;
         final float[] sh;
 
-        Crack(float x, float y, float born, float d, Random r) {
+        Hole(float x, float y, float born, float d, Random r, Path body) {
             this.x = x;
             this.y = y;
             this.born = born;
-            int n = 6;
-            br = new float[n][];
+            int n = 10;
+            float base = (34 + r.nextFloat() * 14) * d;
             for (int i = 0; i < n; i++) {
-                float ang = (float) (i * Math.PI * 2 / n + r.nextFloat() * 0.6f);
-                float[] pts = new float[8];
+                float ang = (float) (i * Math.PI * 2 / n + (r.nextFloat() - 0.5f) * 0.35f);
+                float rr = base * (i % 2 == 0 ? (0.85f + r.nextFloat() * 0.3f) : (0.45f + r.nextFloat() * 0.2f));
+                float px = x + C(ang) * rr, py = y + S(ang) * rr;
+                if (i == 0) poly.moveTo(px, py); else poly.lineTo(px, py);
+            }
+            poly.close();
+            try { poly.op(body, Path.Op.INTERSECT); } catch (Throwable t) { }
+
+            int m = 9;
+            rays = new float[m][];
+            for (int i = 0; i < m; i++) {
+                float ang = (float) (i * Math.PI * 2 / m + r.nextFloat() * 0.5f);
+                float[] pts = new float[10];
                 float px = x, py = y;
                 pts[0] = px;
                 pts[1] = py;
-                for (int s = 1; s <= 3; s++) {
-                    float len = (5 + r.nextFloat() * 6) * d;
-                    ang += (r.nextFloat() - 0.5f) * 0.9f;
+                for (int s = 1; s <= 4; s++) {
+                    float len = (12 + r.nextFloat() * 12) * d;
+                    ang += (r.nextFloat() - 0.5f) * 0.5f;
                     px += C(ang) * len;
                     py += S(ang) * len;
                     pts[s * 2] = px;
                     pts[s * 2 + 1] = py;
                 }
-                br[i] = pts;
+                rays[i] = pts;
             }
-            sh = new float[6 * 4];
-            for (int i = 0; i < sh.length; i += 4) {
-                sh[i] = (float) (r.nextFloat() * Math.PI * 2);
-                sh[i + 1] = (25 + r.nextFloat() * 35) * d;
-                sh[i + 2] = (1.2f + r.nextFloat() * 1.3f) * d;
-                sh[i + 3] = r.nextFloat() * 360f;
+            web = new float[m * 3 * 4];
+            int w = 0;
+            for (int k = 1; k <= 3; k++) {
+                for (int i = 0; i < m; i++) {
+                    float[] A = rays[i], B = rays[(i + 1) % m];
+                    web[w++] = A[k * 2];
+                    web[w++] = A[k * 2 + 1];
+                    web[w++] = B[k * 2];
+                    web[w++] = B[k * 2 + 1];
+                }
+            }
+            sh = new float[14 * 10];
+            for (int i = 0; i < sh.length; i += 10) {
+                float ang = (float) (r.nextFloat() * Math.PI * 2);
+                float dist = r.nextFloat() * base * 0.6f;
+                sh[i] = x + C(ang) * dist;
+                sh[i + 1] = y + S(ang) * dist;
+                float sp = (40 + r.nextFloat() * 110) * d;
+                sh[i + 2] = C(ang) * sp;
+                sh[i + 3] = S(ang) * sp - 60 * d;
+                sh[i + 4] = r.nextFloat() * 360f;
+                sh[i + 5] = (r.nextFloat() - 0.5f) * 720f;
+                sh[i + 6] = (4 + r.nextFloat() * 7) * d;
+                sh[i + 7] = r.nextFloat() * 6.28f;
+                sh[i + 8] = sh[i + 7] + 1.6f + r.nextFloat() * 1.4f;
+                sh[i + 9] = sh[i + 8] + 1.4f + r.nextFloat() * 1.6f;
             }
         }
 
-        boolean draw(Canvas c, float t, Paint p, Paint st, float d) {
+        static float skinAlpha(float a) {
+            if (a < 0.12f) return 1f - 0.5f * (a / 0.12f);
+            if (a < HOLD) return 0.5f;
+            if (a < END) return 0.5f + 0.5f * (a - HOLD) / (END - HOLD);
+            return 1f;
+        }
+
+        static float lineAlpha(float a) {
+            if (a < HOLD) return 1f;
+            return Math.max(0f, 1f - (a - HOLD) / (END - HOLD));
+        }
+
+        // ভাঙা জায়গার বরফ (৫০% স্বচ্ছ), পরে আবার জমে যায়
+        boolean skin(Canvas c, float t, Paint shader, Paint p) {
             float a = t - born;
-            if (a > 0.75f) return false;
-            float g = Math.min(1f, a / 0.12f);
-            float al = a < 0.25f ? 1f : Math.max(0f, 1f - (a - 0.25f) / 0.5f);
+            if (a >= END) return false;
+            shader.setAlpha((int) (255 * skinAlpha(a)));
+            c.drawPath(poly, shader);
+            shader.setAlpha(255);
+            p.setColor(Color.argb((int) (45 * lineAlpha(a)), 255, 255, 255));
+            c.drawPath(poly, p);
+            return true;
+        }
+
+        // ফাটলের দাগ + উড়ে পড়া কাঁচের টুকরো
+        void overlay(Canvas c, float t, Paint p, Paint st, float d, Path tmp) {
+            float a = t - born;
+            if (a >= END) return;
+            float g = Math.min(1f, a / 0.14f), la = lineAlpha(a);
             st.setStrokeCap(Paint.Cap.ROUND);
-            for (float[] pts : br) {
+            st.setStrokeWidth(1.6f * d);
+            st.setColor(Color.argb((int) (210 * la), 255, 255, 255));
+            c.drawPath(poly, st);
+            for (float[] pts : rays) {
                 for (int s = 0; s + 3 < pts.length; s += 2) {
                     float x1 = x + (pts[s] - x) * g, y1 = y + (pts[s + 1] - y) * g;
                     float x2 = x + (pts[s + 2] - x) * g, y2 = y + (pts[s + 3] - y) * g;
-                    st.setStrokeWidth(1.8f * d);
-                    st.setColor(Color.argb((int) (210 * al), 255, 255, 255));
+                    st.setStrokeWidth(2f * d);
+                    st.setColor(Color.argb((int) (215 * la), 255, 255, 255));
                     c.drawLine(x1, y1, x2, y2, st);
-                    st.setStrokeWidth(0.8f * d);
-                    st.setColor(Color.argb((int) (190 * al), 110, 170, 225));
+                    st.setStrokeWidth(0.9f * d);
+                    st.setColor(Color.argb((int) (200 * la), 100, 165, 225));
                     c.drawLine(x1, y1, x2, y2, st);
                 }
             }
-            st.setStrokeWidth(1.4f * d);
-            st.setColor(Color.argb((int) (120 * al), 255, 255, 255));
-            c.drawCircle(x, y, (4 + a * 24) * d, st);
-            p.setColor(Color.argb((int) (200 * al), 255, 255, 255));
-            c.drawCircle(x, y, 2.2f * d, p);
-            p.setColor(Color.argb((int) (220 * al), 225, 242, 255));
-            for (int i = 0; i < sh.length; i += 4) {
-                float dist = sh[i + 1] * a;
-                float sx = x + C(sh[i]) * dist;
-                float sy = y + S(sh[i]) * dist + 120 * d * a * a;
-                float z = sh[i + 2];
-                c.save();
-                c.rotate(sh[i + 3] + a * 400f, sx, sy);
-                c.drawRect(sx - z, sy - z * 0.6f, sx + z, sy + z * 0.6f, p);
-                c.restore();
+            if (g >= 1f) {
+                st.setStrokeWidth(1.1f * d);
+                st.setColor(Color.argb((int) (150 * la), 255, 255, 255));
+                for (int i = 0; i + 3 < web.length; i += 4) c.drawLine(web[i], web[i + 1], web[i + 2], web[i + 3], st);
             }
-            return true;
+            if (a < 1.3f) {
+                float fade = 1f - a / 1.3f;
+                for (int i = 0; i < sh.length; i += 10) {
+                    float sx = sh[i] + sh[i + 2] * a, sy = sh[i + 1] + sh[i + 3] * a + 450 * d * a * a, z = sh[i + 6];
+                    c.save();
+                    c.rotate(sh[i + 4] + sh[i + 5] * a, sx, sy);
+                    tmp.reset();
+                    tmp.moveTo(sx + C(sh[i + 7]) * z, sy + S(sh[i + 7]) * z);
+                    tmp.lineTo(sx + C(sh[i + 8]) * z, sy + S(sh[i + 8]) * z);
+                    tmp.lineTo(sx + C(sh[i + 9]) * z, sy + S(sh[i + 9]) * z);
+                    tmp.close();
+                    p.setColor(Color.argb((int) (200 * fade), 227, 243, 255));
+                    c.drawPath(tmp, p);
+                    st.setStrokeWidth(1f * d);
+                    st.setColor(Color.argb((int) (230 * fade), 255, 255, 255));
+                    c.drawPath(tmp, st);
+                    c.restore();
+                }
+            }
         }
     }
 
@@ -761,7 +847,8 @@ public final class gift {
         final float[] bump = new float[7], dep = new float[10], ph = new float[10], tipX = new float[10], tipY = new float[10];
         final float[] botY = new float[8], botP = new float[8];
         final ArrayList<float[]> drops = new ArrayList<float[]>();
-        final ArrayList<Crack> cracks = new ArrayList<Crack>();
+        final ArrayList<Hole> holes = new ArrayList<Hole>();
+        final Path bodyCut = new Path();
         final long t0 = SystemClock.uptimeMillis();
         float lastD, nextDrip = 0.5f, capBot;
         boolean live;
@@ -797,6 +884,8 @@ public final class gift {
             body.reset();
             rf.set(0, top, w, h);
             body.addRoundRect(rf, 26 * d, 26 * d, Path.Direction.CW);
+            holes.clear();
+            bodyCut.set(body);
             bodyG = new LinearGradient(0, top, 0, h, new int[]{0xFFF1F9FF, 0xFFD6ECFC, 0xFFB9DBF5}, null, Shader.TileMode.CLAMP);
             shineG = new LinearGradient(0, 0, w * 0.45f, h * 0.35f, new int[]{0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
             capBot = top + 20 * d;
@@ -882,7 +971,10 @@ public final class gift {
             float top = TOP * d;
 
             sh.setShader(bodyG);
-            c.drawPath(body, sh);
+            c.drawPath(holes.isEmpty() ? body : bodyCut, sh);
+            for (int i = holes.size() - 1; i >= 0; i--) {
+                if (!holes.get(i).skin(c, t, sh, p)) { holes.remove(i); rebuildCut(); }
+            }
             p.setColor(0x80FFFFFF);
             for (int i = 0; i < frost.length; i += 3) c.drawCircle(frost[i], frost[i + 1], frost[i + 2], p);
             st.setStrokeWidth(1f * d);
@@ -892,7 +984,7 @@ public final class gift {
             mx.setTranslate(((t % 3.8f) / 3.8f) * W * 2.0f - W * 0.7f, 0);
             shineG.setLocalMatrix(mx);
             sh.setShader(shineG);
-            c.drawPath(body, sh);
+            c.drawPath(holes.isEmpty() ? body : bodyCut, sh);
 
             buildBottom(t);
             p.setColor(0xF5FFFFFF);
@@ -990,17 +1082,23 @@ public final class gift {
                 c.drawLine(spark[i], spark[i + 1] - L, spark[i], spark[i + 1] + L, st);
             }
 
-            for (int i = cracks.size() - 1; i >= 0; i--) {
-                if (!cracks.get(i).draw(c, t, p, st, d)) cracks.remove(i);
-            }
+            for (int i = 0; i < holes.size(); i++) holes.get(i).overlay(c, t, p, st, d, tmp);
             if (live) postInvalidateOnAnimation();
+        }
+
+        void rebuildCut() {
+            bodyCut.set(body);
+            for (int i = 0; i < holes.size(); i++) {
+                try { bodyCut.op(holes.get(i).poly, Path.Op.DIFFERENCE); } catch (Throwable t) { }
+            }
         }
 
         @Override public boolean dispatchTouchEvent(MotionEvent e) {
             try {
                 if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    if (cracks.size() > 4) cracks.remove(0);
-                    cracks.add(new Crack(e.getX(), e.getY(), now(), d, rnd));
+                    if (holes.size() >= 3) holes.remove(0);
+                    holes.add(new Hole(e.getX(), e.getY(), now(), d, rnd, body));
+                    rebuildCut();
                 }
             } catch (Throwable t) { }
             return super.dispatchTouchEvent(e);
