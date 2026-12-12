@@ -10,7 +10,6 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -43,12 +42,7 @@ import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.util.Enumeration;
 import java.util.Random;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 /**
  * TK OFFICIAL - Green Leaf Glass Welcome Dialog (offline, single file, Canvas only)
@@ -65,7 +59,6 @@ public class LeafDialog {
     public static String FEATURE_2 = "Click: JOIN TELEGRAM";
     public static String FEATURE_3 = "To Get Everything Premium Apps";
     public static String FEATURE_4 = "More + Lifetime";
-    public static String LOGO_NAME = "mylogo.png";
     public static int MAX_SHOW = 3;
     public static int JOIN_CLICKS_TO_CLOSE = 2;
     // =============================================================
@@ -277,80 +270,13 @@ public class LeafDialog {
     }
 
     // ===================== লোগো লোড =====================
-    static byte[] readAll(InputStream in) {
-        try {
-            ByteArrayOutputStream bo = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-            return bo.toByteArray();
-        } catch (Throwable t) {
-            return null;
-        } finally {
-            try {
-                in.close();
-            } catch (Throwable t) {
-            }
-        }
-    }
-
-    static Bitmap decodeSmall(byte[] data) {
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(data, 0, data.length, o);
-        int sample = 1;
-        while (o.outWidth / (sample * 2) >= 256 && o.outHeight / (sample * 2) >= 256) sample *= 2;
-        BitmapFactory.Options o2 = new BitmapFactory.Options();
-        o2.inSampleSize = sample;
-        return BitmapFactory.decodeByteArray(data, 0, data.length, o2);
-    }
-
-    static Bitmap squareCrop(Bitmap raw) {
-        if (raw == null) return null;
-        final int Z = 256;
-        Bitmap out = Bitmap.createBitmap(Z, Z, Bitmap.Config.ARGB_8888);
-        Canvas oc = new Canvas(out);
-        oc.drawColor(0xFFEFFFF4);
-        float k = Math.max(Z / (float) raw.getWidth(), Z / (float) raw.getHeight());
-        float w = raw.getWidth() * k;
-        float h = raw.getHeight() * k;
-        Paint fp = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-        oc.drawBitmap(raw, null, new RectF((Z - w) / 2f, (Z - h) / 2f, (Z + w) / 2f, (Z + h) / 2f), fp);
-        return out;
-    }
-
-    static Bitmap loadChannel(Context c) {
-        byte[] data = null;
-        try {
-            data = readAll(c.getAssets().open(LOGO_NAME));
-        } catch (Throwable t) {
-            data = null;
-        }
-        if (data == null) {
-            ZipFile z = null;
-            try {
-                z = new ZipFile(c.getPackageCodePath());
-                Enumeration<? extends ZipEntry> en = z.entries();
-                while (en.hasMoreElements()) {
-                    ZipEntry e = en.nextElement();
-                    String nm = e.getName();
-                    if (nm.equals(LOGO_NAME) || nm.endsWith("/" + LOGO_NAME)) {
-                        data = readAll(z.getInputStream(e));
-                        break;
-                    }
-                }
-            } catch (Throwable t) {
-            } finally {
-                if (z != null) {
-                    try {
-                        z.close();
-                    } catch (Throwable t) {
-                    }
-                }
-            }
-        }
-        if (data == null) return null;
-        return squareCrop(decodeSmall(data));
+    static void cover(Canvas oc, Bitmap src, Rect bb, Paint fp, int Z) {
+        int side = Math.min(bb.width(), bb.height());
+        int ins = Math.max(1, side / 40);
+        int l = bb.left + (bb.width() - side) / 2 + ins;
+        int t = bb.top + (bb.height() - side) / 2 + ins;
+        int s2 = side - 2 * ins;
+        oc.drawBitmap(src, new Rect(l, t, l + s2, t + s2), new Rect(0, 0, Z, Z), fp);
     }
 
     static Bitmap loadApp(Context c) {
@@ -419,11 +345,8 @@ public class LeafDialog {
         Bitmap out = Bitmap.createBitmap(Z, Z, Bitmap.Config.ARGB_8888);
         Canvas oc = new Canvas(out);
         Paint fp = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-        if (bb != null && bb.width() >= Z * 0.8f && bb.height() >= Z * 0.8f && isFilled(src, bb)) {
-            int side = Math.min(bb.width(), bb.height());
-            int l = bb.left + (bb.width() - side) / 2;
-            int t = bb.top + (bb.height() - side) / 2;
-            oc.drawBitmap(src, new Rect(l, t, l + side, t + side), new Rect(0, 0, Z, Z), fp);
+        if (bb != null && isFilled(src, bb)) {
+            cover(oc, src, bb, fp, Z);
         } else {
             oc.drawColor(0xFFF1FFF6);
             if (bb != null) fit80(oc, src, bb, fp, Z);
@@ -460,8 +383,12 @@ public class LeafDialog {
                 fgD.draw(fc);
                 Rect bx = opaqueBounds(fb);
                 if (bx != null) {
-                    if (bx.width() >= L * 0.6f && bx.height() >= L * 0.6f && isFilled(fb, bx)) {
-                        oc.drawBitmap(fb, new Rect(72, 72, 360, 360), new Rect(0, 0, Z, Z), fp);
+                    if (isFilled(fb, bx)) {
+                        if (bx.width() >= L * 0.95f && bx.height() >= L * 0.95f) {
+                            oc.drawBitmap(fb, new Rect(72, 72, 360, 360), new Rect(0, 0, Z, Z), fp);
+                        } else {
+                            cover(oc, fb, bx, fp, Z);
+                        }
                     } else {
                         fit80(oc, fb, bx, fp, Z);
                     }
@@ -503,33 +430,19 @@ public class LeafDialog {
         }
     }
 
-    // ===================== পুরো স্ক্রিনের ব্যাকগ্রাউন্ড =====================
+    // ===================== পেছনে অ্যাপের স্ক্রিনই থাকে (শুধু হালকা ছায়া + ঝিলিক) =====================
     static class BgView extends View {
-        final Paint bgP = new Paint();
-        final Paint blobP = new Paint();
+        final Paint dimP = new Paint();
         final Paint sp = P(0xFFFFFFFF);
-        final Paint bf = P(0x30FFFFFF);
-        final Paint bs = stroke(0x70FFFFFF, 1.5f);
         final float dens;
         boolean on;
-        static final float[] BX = {0.12f, 0.85f, 0.3f, 0.65f, 0.5f, 0.92f, 0.07f};
-        static final float[] BY = {0f, 220f, 410f, 90f, 330f, 520f, 150f};
-        static final float[] SXF = {0.1f, 0.88f, 0.2f, 0.75f, 0.5f, 0.05f, 0.95f, 0.35f};
-        static final float[] SYF = {0.08f, 0.12f, 0.88f, 0.9f, 0.04f, 0.5f, 0.55f, 0.96f};
+        static final float[] SXF = {0.1f, 0.9f, 0.2f, 0.78f, 0.5f, 0.06f};
+        static final float[] SYF = {0.1f, 0.14f, 0.9f, 0.92f, 0.05f, 0.5f};
 
         BgView(Context c) {
             super(c);
             dens = c.getResources().getDisplayMetrics().density;
-            blobP.setAntiAlias(true);
-            blobP.setShader(new RadialGradient(0f, 0f, 100f, 0x66FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
-        }
-
-        @Override
-        protected void onSizeChanged(int w, int h, int ow, int oh) {
-            super.onSizeChanged(w, h, ow, oh);
-            bgP.setShader(new LinearGradient(0f, 0f, w, h,
-                    new int[]{0xFFC2F5A2, 0xFFA8EFD0, 0xFF9DE6E6}, new float[]{0f, 0.55f, 1f},
-                    Shader.TileMode.CLAMP));
+            dimP.setColor(0xFF000000);
         }
 
         @Override
@@ -551,33 +464,12 @@ public class LeafDialog {
                 float w = getWidth();
                 float h = getHeight();
                 float fade = clamp((now - T0) / 500f, 0f, 1f);
-                bgP.setAlpha((int) (0xE2 * fade));
-                c.drawRect(0f, 0f, w, h, bgP);
-                blobP.setAlpha((int) (255 * fade));
-                for (int i = 0; i < 2; i++) {
-                    float r = Math.max(w, h) * (i == 0 ? 0.45f : 0.35f);
-                    float cx = w * (i == 0 ? 0.2f : 0.85f) + (float) Math.sin(now * 0.0004 + i * 2) * 30f * dens;
-                    float cy = h * (i == 0 ? 0.25f : 0.8f) + (float) Math.cos(now * 0.0005 + i) * 30f * dens;
-                    c.save();
-                    c.translate(cx, cy);
-                    c.scale(r / 100f, r / 100f);
-                    c.drawCircle(0f, 0f, 100f, blobP);
-                    c.restore();
-                }
-                for (int i = 0; i < BX.length; i++) {
-                    float travel = h + 80f * dens;
-                    float y = h + 20f * dens - ((now * (0.022f + 0.006f * i) * dens + BY[i] * dens) % travel);
-                    float x = BX[i] * w + (float) Math.sin(now * 0.001 + i) * 14f * dens;
-                    float r = (5f + 3f * (i % 3)) * dens;
-                    bf.setAlpha((int) (48 * fade));
-                    bs.setAlpha((int) (110 * fade));
-                    c.drawCircle(x, y, r, bf);
-                    c.drawCircle(x, y, r, bs);
-                }
+                dimP.setAlpha((int) (0x2A * fade));
+                c.drawRect(0f, 0f, w, h, dimP);
                 for (int i = 0; i < SXF.length; i++) {
                     float tw = 0.5f + 0.5f * (float) Math.sin(now * 0.003 + i * 1.7);
-                    float sz = (7f + 6f * (i % 3)) * dens * (0.55f + 0.45f * tw);
-                    sp.setAlpha((int) ((90 + 165 * tw) * fade));
+                    float sz = (6f + 5f * (i % 3)) * dens * (0.55f + 0.45f * tw);
+                    sp.setAlpha((int) ((70 + 150 * tw) * fade));
                     c.save();
                     c.translate(SXF[i] * w, SYF[i] * h);
                     c.scale(sz, sz);
@@ -603,6 +495,7 @@ public class LeafDialog {
         final ButtonView btn;
         final CreditView credit;
         final AView[] kids;
+        static final float[] DEPTH = {1.0f, 0.7f, 0.7f, 0.6f, 0.5f, 0.5f, 0.5f, 0.5f, 0.9f, 0.6f};
         boolean running;
         boolean closing;
         long t0;
@@ -763,23 +656,17 @@ public class LeafDialog {
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    Bitmap ch = null;
                     Bitmap ap = null;
-                    try {
-                        ch = loadChannel(a);
-                    } catch (Throwable t) {
-                    }
                     try {
                         ap = loadApp(a);
                     } catch (Throwable t) {
                     }
-                    final Bitmap fch = ch;
                     final Bitmap fap = ap;
                     try {
                         a.runOnUiThread(new Runnable() {
                             @Override
                             public void run() {
-                                if (running) logo.setBitmaps(fch, fap);
+                                if (running) logo.setApp(fap);
                             }
                         });
                     } catch (Throwable t) {
@@ -817,8 +704,8 @@ public class LeafDialog {
             float al = clamp(p * 2.2f, 0f, 1f);
             curX += (tx - curX) * 0.18f;
             curY += (ty - curY) * 0.18f;
-            float swayY = 3.2f * (float) Math.sin(el * 0.0013);
-            float swayX = 2.4f * (float) Math.sin(el * 0.0010 + 1.3);
+            float swayY = 5f * (float) Math.sin(el * 0.0013);
+            float swayX = 3.5f * (float) Math.sin(el * 0.0010 + 1.3);
             if (closing) {
                 float cp = clamp((now - closeT0) / 380f, 0f, 1f);
                 rotY += cp * 80f;
@@ -830,6 +717,11 @@ public class LeafDialog {
                     return;
                 }
             }
+            float pxn = (swayY + curY) / 10f;
+            float pyn = (swayX + curX) / 10f;
+            bg.px = pxn;
+            bg.py = pyn;
+            setTranslationY((float) Math.sin(el * 0.0016) * 6f * S);
             setRotationY(rotY + swayY + curY);
             setRotationX(swayX + curX);
             setScaleX(sc);
@@ -837,14 +729,21 @@ public class LeafDialog {
             setAlpha(al);
             for (int i = 0; i < kids.length; i++) {
                 AView v = kids[i];
-                if (v.entered || v.getVisibility() == View.GONE) continue;
+                if (v.getVisibility() == View.GONE) continue;
+                float parX = pxn * DEPTH[i] * 9f * S;
+                float parY = pyn * DEPTH[i] * 9f * S + (float) Math.sin(el * 0.002 + i * 0.9) * 2.5f * S;
+                v.setTranslationX(parX);
+                if (v.entered) {
+                    v.setTranslationY(parY);
+                    continue;
+                }
                 float q = clamp((el - v.delay) / 480f, 0f, 1f);
                 if (q >= 1f) {
                     v.entered = true;
                     v.setAlpha(1f);
                     v.setScaleX(1f);
                     v.setScaleY(1f);
-                    v.setTranslationY(0f);
+                    v.setTranslationY(parY);
                     if (v == logo) v.setRotationY(0f);
                     continue;
                 }
@@ -853,7 +752,7 @@ public class LeafDialog {
                 float k = 0.78f + 0.22f * eq;
                 v.setScaleX(k);
                 v.setScaleY(k);
-                v.setTranslationY((1f - eq) * 30f * S);
+                v.setTranslationY((1f - eq) * 30f * S + parY);
                 if (v == logo) v.setRotationY((1f - eq) * -110f);
             }
         }
@@ -992,21 +891,40 @@ public class LeafDialog {
         }
     }
 
-    // ===================== গোল লোগো (3D ফ্লিপ) =====================
+    // ===================== গোল লোগো: কোডে আঁকা রোবট লোগো + অ্যাপের লোগো (3D ফ্লিপ) =====================
     static class LogoView extends AView {
-        Bitmap bm0;
-        Bitmap bm1;
-        BitmapShader sh0;
-        BitmapShader sh1;
-        int cur = 0;
+        Bitmap app;
+        BitmapShader shApp;
+        int cur = 0; // 0 = রোবট লোগো (কোডে আঁকা), 1 = অ্যাপের লোগো
         boolean flipping;
         final Paint fillP = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint ringP = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint glowP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint phP = P(0xFF4ED08F);
-        final Paint tp = P(0xFFFFFFFF);
+        final Paint bgP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint cornerP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint lightP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint bodyP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint antLP = stroke(0xFFFFFFFF, 44f);
+        final Paint antRP = stroke(0xFFFFFFFF, 44f);
+        final Paint antOut = stroke(0xFFFFFFFF, 52f);
+        final Paint extP = P(0x3C0A6E8A);
+        final Paint extS = stroke(0x3C0A6E8A, 44f);
+        final Paint outP = stroke(0xE6FFFFFF, 5f);
+        final Paint eyeP = P(0xFFFFFFFF);
+        final Paint txtP = P(0xFFFFFFFF);
+        final Paint glintP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint starW = P(0xFFFFFFFF);
+        final Path circle = new Path();
+        final Path head = new Path();
+        final Path oct = new Path();
+        final RectF bodyR = new RectF(250f, 498f, 750f, 821f);
+        final RectF legL = new RectF(344f, 780f, 418f, 932f);
+        final RectF legR = new RectF(584f, 780f, 657f, 932f);
+        final RectF headR = new RectF(250f, 236f, 750f, 736f);
+        final LinearGradient glintG;
         final Matrix m = new Matrix();
         final float R;
+        final float txtY;
         final Runnable loop = new Runnable() {
             @Override
             public void run() {
@@ -1024,26 +942,57 @@ public class LeafDialog {
                     new int[]{0x0048E5A8, 0x0048E5A8, 0x7048E5A8, 0x0048E5A8}, new float[]{0f, 0.8f, 0.9f, 1f},
                     Shader.TileMode.CLAMP));
             ringP.setStyle(Paint.Style.STROKE);
-            ringP.setStrokeWidth(7f);
+            ringP.setStrokeWidth(8f);
             ringP.setShader(new SweepGradient(0f, 0f,
                     new int[]{0xFFFFFFFF, 0xFF7CE36B, 0xFF2CC9B0, 0xFFFFFFFF}, null));
-            tp.setTypeface(TF_BLACK);
-            tp.setTextSize(70f);
-            tp.setTextAlign(Paint.Align.CENTER);
+            circle.addCircle(0f, 0f, R, Path.Direction.CW);
+            // রোবট লোগোর রঙ (ছবির মতো)
+            bgP.setShader(new LinearGradient(0f, 0f, 1000f, 0f,
+                    new int[]{0xFFC8F5D6, 0xFFE9EEFF, 0xFF9AF8FF, 0xFF7FFBFF}, new float[]{0f, 0.3f, 0.7f, 1f},
+                    Shader.TileMode.CLAMP));
+            cornerP.setShader(new RadialGradient(0f, 1000f, 720f, 0xFF7DFFA0, 0x007DFFA0, Shader.TileMode.CLAMP));
+            lightP.setShader(new RadialGradient(0f, 0f, 320f, 0x77FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            int[] gc = {0xFF0A84FF, 0xFF08C4B0, 0xFF66FF00};
+            float[] gp = {0f, 0.5f, 1f};
+            bodyP.setShader(new LinearGradient(250f, 0f, 750f, 0f, gc, gp, Shader.TileMode.CLAMP));
+            antLP.setShader(new LinearGradient(226f, 0f, 372f, 0f, gc, gp, Shader.TileMode.CLAMP));
+            antRP.setShader(new LinearGradient(632f, 0f, 776f, 0f, gc, gp, Shader.TileMode.CLAMP));
+            head.moveTo(250f, 486f);
+            head.arcTo(headR, 180f, 180f);
+            head.close();
+            oct.moveTo(-24f, -35f);
+            oct.lineTo(24f, -35f);
+            oct.lineTo(35f, -24f);
+            oct.lineTo(35f, 24f);
+            oct.lineTo(24f, 35f);
+            oct.lineTo(-24f, 35f);
+            oct.lineTo(-35f, 24f);
+            oct.lineTo(-35f, -24f);
+            oct.close();
+            float sz = 197f;
+            txtP.setTypeface(TF_BLACK);
+            txtP.setTextAlign(Paint.Align.CENTER);
+            txtP.setTextSize(sz);
+            float tw = txtP.measureText("APK");
+            if (tw > 470f) sz = sz * 470f / tw;
+            txtP.setTextSize(sz);
+            txtP.setShadowLayer(5f, 6f, 7f, 0x5500607A);
+            glintP.setTypeface(TF_BLACK);
+            glintP.setTextAlign(Paint.Align.CENTER);
+            glintP.setTextSize(sz);
+            glintG = new LinearGradient(0f, 0f, 170f, 0f,
+                    new int[]{0x006BF0D0, 0xCC2FD6B8, 0x006BF0D0}, null, Shader.TileMode.CLAMP);
+            glintP.setShader(glintG);
+            txtY = 636f + 0.355f * sz;
         }
 
-        void setBitmaps(Bitmap ch, Bitmap ap) {
-            Bitmap a = ch != null ? ch : ap;
-            Bitmap b = (ch != null && ap != null) ? ap : null;
-            bm0 = a;
-            bm1 = b;
-            sh0 = a == null ? null : new BitmapShader(a, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            sh1 = b == null ? null : new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            cur = 0;
+        void setApp(Bitmap ap) {
+            app = ap;
+            shApp = ap == null ? null : new BitmapShader(ap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         }
 
         void flip() {
-            if (bm1 == null || flipping || !on) return;
+            if (app == null || flipping || !on) return;
             flipping = true;
             ObjectAnimator a = ObjectAnimator.ofFloat(this, View.ROTATION_Y, 0f, 90f);
             a.setDuration(240L);
@@ -1075,7 +1024,7 @@ public class LeafDialog {
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            postDelayed(loop, 5000L);
+            postDelayed(loop, 4500L);
         }
 
         @Override
@@ -1084,27 +1033,111 @@ public class LeafDialog {
             super.onDetachedFromWindow();
         }
 
+        // রোবটের আকার (extrusion আর আসল রঙ - দুই কাজেই)
+        void sil(Canvas c, Paint f, Paint al, Paint ar, boolean main, float w) {
+            c.save();
+            c.rotate(w, 350f, 306f);
+            if (main) c.drawLine(248f, 190f, 350f, 306f, antOut);
+            c.drawLine(248f, 190f, 350f, 306f, al);
+            c.restore();
+            c.save();
+            c.rotate(-w, 652f, 306f);
+            if (main) c.drawLine(754f, 190f, 652f, 306f, antOut);
+            c.drawLine(754f, 190f, 652f, 306f, ar);
+            c.restore();
+            c.drawRoundRect(legL, 37f, 37f, f);
+            if (main) c.drawRoundRect(legL, 37f, 37f, outP);
+            c.drawRoundRect(legR, 37f, 37f, f);
+            if (main) c.drawRoundRect(legR, 37f, 37f, outP);
+            c.drawRect(bodyR, f);
+            if (main) c.drawRect(bodyR, outP);
+            c.drawPath(head, f);
+            if (main) c.drawPath(head, outP);
+        }
+
+        void drawRobot(Canvas c, long now) {
+            int sv = c.save();
+            c.clipPath(circle);
+            float k = (2f * R) / 1000f;
+            c.scale(k, k);
+            c.translate(-500f, -500f);
+            c.drawRect(0f, 0f, 1000f, 1000f, bgP);
+            c.drawRect(0f, 0f, 1000f, 1000f, cornerP);
+            float t = now;
+            c.save();
+            c.translate(500f + (float) Math.sin(t * 0.0007) * 260f, 330f + (float) Math.cos(t * 0.0009) * 120f);
+            c.drawCircle(0f, 0f, 320f, lightP);
+            c.restore();
+            float bob = (float) Math.sin(t * 0.003) * 10f;
+            float sx = (float) Math.sin(t * 0.0013) * 6f;
+            float wig = (float) Math.sin(t * 0.0035) * 5f;
+            c.translate(0f, bob);
+            for (int i = 3; i >= 1; i--) {
+                c.save();
+                c.translate(i * 4f + sx * i * 0.5f, i * 6f);
+                sil(c, extP, extS, extS, false, wig);
+                c.restore();
+            }
+            sil(c, bodyP, antLP, antRP, true, wig);
+            // চোখ (পলক)
+            float cyc = t % 3600f;
+            float sy = 1f;
+            if (cyc > 3400f) sy = 1f - 0.9f * (float) Math.sin((cyc - 3400f) / 200f * 3.1416f);
+            c.save();
+            c.translate(380f, 396f);
+            c.scale(1f, sy);
+            c.drawCircle(0f, 0f, 35f, eyeP);
+            c.restore();
+            c.save();
+            c.translate(620f, 396f);
+            c.scale(1f, sy);
+            c.drawPath(oct, eyeP);
+            c.restore();
+            // APK লেখা + শাইন
+            c.drawText("APK", 500f, txtY, txtP);
+            float c2 = t % 4000f;
+            if (c2 < 1500f) {
+                m.setTranslate(220f + c2 / 1500f * 640f - 170f, 0f);
+                glintG.setLocalMatrix(m);
+                c.drawText("APK", 500f, txtY, glintP);
+            }
+            // ঝিলিক
+            float tw1 = 0.5f + 0.5f * (float) Math.sin(t * 0.004);
+            starW.setAlpha((int) (90 + 165 * tw1));
+            c.save();
+            c.translate(345f, 745f);
+            c.scale(22f * (0.6f + 0.4f * tw1), 22f * (0.6f + 0.4f * tw1));
+            c.drawPath(STAR, starW);
+            c.restore();
+            float tw2 = 0.5f + 0.5f * (float) Math.sin(t * 0.0047 + 2f);
+            starW.setAlpha((int) (90 + 165 * tw2));
+            c.save();
+            c.translate(668f, 700f);
+            c.scale(18f * (0.6f + 0.4f * tw2), 18f * (0.6f + 0.4f * tw2));
+            c.drawPath(STAR, starW);
+            c.restore();
+            c.restoreToCount(sv);
+        }
+
         @Override
         void paint(Canvas c, long now) {
             float fy = (float) Math.sin(now * 0.0022) * 4f;
             c.save();
             c.translate(dw / 2f, dh / 2f + fy);
             c.drawCircle(0f, 0f, R * 1.18f, glowP);
-            BitmapShader sh = cur == 0 ? sh0 : sh1;
-            if (sh != null) {
+            if (cur == 1 && shApp != null) {
                 float k = (2f * R) / 256f;
                 m.setScale(k, k);
                 m.postTranslate(-R, -R);
-                sh.setLocalMatrix(m);
-                fillP.setShader(sh);
+                shApp.setLocalMatrix(m);
+                fillP.setShader(shApp);
                 c.drawCircle(0f, 0f, R, fillP);
             } else {
-                c.drawCircle(0f, 0f, R, phP);
-                c.drawText("TK", 0f, 24f, tp);
+                drawRobot(c, now);
             }
             c.save();
             c.rotate((now % 6000L) * 0.06f);
-            c.drawCircle(0f, 0f, R + 3.5f, ringP);
+            c.drawCircle(0f, 0f, R + 1f, ringP);
             c.restore();
             c.restore();
         }
@@ -1345,7 +1378,8 @@ public class LeafDialog {
         static final float[][] LV = {
                 {787f, 180f, -46f, 180f, 0f}, {787f, 180f, 41f, 140f, 1f}, {787f, 180f, 150f, 125f, 2f},
                 {127f, 925f, -55f, 145f, 0f}, {127f, 925f, -112f, 125f, 1f}, {127f, 925f, -18f, 90f, 2f}};
-        static final float LIFE = 1100f;
+        static final float LIFE = 380f;
+        static final long FXLIFE = 520L;
 
         final Paint outerP = P(0xFFFFFFFF);
         final Paint innerP = P(0xFFFFFFFF);
@@ -1372,6 +1406,12 @@ public class LeafDialog {
         final float[] tmx = new float[7];
         final float[] tmy = new float[7];
         final Random rnd = new Random();
+        final Paint layerP = P(0xFFFFFFFF);
+        final Paint layerRim = stroke(0xFFFFFFFF, 2f);
+        final Paint sheenP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Matrix sheenM = new Matrix();
+        final LinearGradient sheenG;
+        float px, py;
 
         CardBg(Context c) {
             super(c, 0f, 0f, DW, DH);
@@ -1400,6 +1440,9 @@ public class LeafDialog {
             inner.quadTo(62f, 1010f, 62f, 960f);
             inner.close();
             for (int i = 0; i < fx.length; i++) fx[i] = new Fx();
+            sheenG = new LinearGradient(0f, 0f, 200f, 0f, new int[]{0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF}, null,
+                    Shader.TileMode.CLAMP);
+            sheenP.setShader(sheenG);
         }
 
         void drawCard(Canvas c, int a) {
@@ -1518,18 +1561,18 @@ public class LeafDialog {
             for (int i = 0; i < f.n; i++) {
                 if (f.kind == 0) {
                     f.pa[i] = rnd.nextFloat() * 6.2832f;
-                    f.ps[i] = 70f + rnd.nextFloat() * 90f;
+                    f.ps[i] = 160f + rnd.nextFloat() * 140f;
                 } else if (f.kind == 1) {
                     f.pa[i] = -0.55f - rnd.nextFloat() * 2.0f;
-                    f.ps[i] = 130f + rnd.nextFloat() * 110f;
+                    f.ps[i] = 260f + rnd.nextFloat() * 160f;
                 } else {
                     f.pa[i] = i * 2.4f;
-                    f.ps[i] = 45f + i * 12f;
+                    f.ps[i] = 90f + i * 26f;
                 }
                 f.pr[i] = rnd.nextFloat() * 360f;
                 f.psp[i] = (rnd.nextFloat() - 0.5f) * 540f;
-                f.pz[i] = 30f + rnd.nextFloat() * 28f;
-                f.pd[i] = i * (mini ? 60f : 85f);
+                f.pz[i] = 26f + rnd.nextFloat() * 22f;
+                f.pd[i] = i * (mini ? 20f : 14f);
             }
             return f;
         }
@@ -1539,14 +1582,27 @@ public class LeafDialog {
         void paint(Canvas c, long now) {
             float el = now - T0;
             // নরম ছায়া
+            // সাদা স্তর (3D গভীরতা) - পেছনে ভেসে চলে
+            for (int i = 0; i < 3; i++) {
+                float d = i + 1;
+                float ox = -px * d * 5f + (float) Math.sin(now * 0.0011 + i * 2f) * 2f;
+                float oy = -py * d * 5f + (float) Math.cos(now * 0.0013 + i) * 2f;
+                float inf = 6f + 7f * i;
+                rr.set(40f - inf + ox, 40f - inf + oy, 867f + inf + ox, 1055f + inf + oy);
+                layerP.setAlpha(62 - i * 14);
+                c.drawRoundRect(rr, 80f + inf, 80f + inf, layerP);
+                layerRim.setAlpha(150 - i * 35);
+                c.drawRoundRect(rr, 80f + inf, 80f + inf, layerRim);
+            }
+            float shx = -px * 12f;
             shadowP.setAlpha(16);
-            rr.set(34f, 52f, 873f, 1077f);
+            rr.set(34f + shx, 52f, 873f + shx, 1077f);
             c.drawRoundRect(rr, 92f, 92f, shadowP);
             shadowP.setAlpha(22);
-            rr.set(38f, 48f, 869f, 1069f);
+            rr.set(38f + shx, 48f, 869f + shx, 1069f);
             c.drawRoundRect(rr, 88f, 88f, shadowP);
             shadowP.setAlpha(30);
-            rr.set(42f, 46f, 865f, 1062f);
+            rr.set(42f + shx, 46f, 865f + shx, 1062f);
             c.drawRoundRect(rr, 84f, 84f, shadowP);
 
             // ইফেক্ট হালনাগাদ
@@ -1555,17 +1611,13 @@ public class LeafDialog {
                 Fx f = fx[i];
                 if (!f.alive) continue;
                 long sb = now - f.born;
-                if (f.down) f.r = f.r0 + Math.min(f.grow, sb * 0.085f);
-                float fout = 1f;
-                if (!f.down) {
-                    long su = now - f.up;
-                    if (su > 1150L) {
-                        f.alive = false;
-                        continue;
-                    }
-                    fout = su < 650L ? 1f : clamp(1f - (su - 650L) / 350f, 0f, 1f);
+                if (sb > FXLIFE) {
+                    f.alive = false;
+                    continue;
                 }
-                f.f = clamp(sb / 140f, 0f, 1f) * fout;
+                float gt = f.down ? (float) sb : (float) (f.up - f.born);
+                f.r = f.r0 + f.grow * clamp(gt / 450f, 0f, 1f);
+                f.f = clamp(sb / 80f, 0f, 1f) * clamp((FXLIFE - sb) / 220f, 0f, 1f);
                 if (f.f > 0.01f) holes[nh++] = f;
             }
 
@@ -1587,6 +1639,15 @@ public class LeafDialog {
                     drawCard(c, 255 - (int) (127f * f.f));
                     c.restoreToCount(s2);
                 }
+            }
+
+            // কাঁচের ওপর চলমান আলো
+            float sc0 = now % 5200L;
+            if (sc0 < 1500f) {
+                sheenM.setRotate(18f);
+                sheenM.postTranslate(-250f + sc0 / 1500f * 1600f, 0f);
+                sheenG.setLocalMatrix(sheenM);
+                c.drawRoundRect(card, 80f, 80f, sheenP);
             }
 
             // গোলক
@@ -1637,25 +1698,19 @@ public class LeafDialog {
                 Fx f = fx[i];
                 if (!f.alive) continue;
                 for (int k = 0; k < f.rings; k++) {
-                    float ph = clamp((now - f.born - k * 150L) / 750f, 0f, 1f);
+                    float ph = clamp((now - f.born - k * 100L) / 400f, 0f, 1f);
                     if (ph <= 0f || ph >= 1f) continue;
                     ringP.setAlpha((int) (190 * (1f - ph)));
                     ringP.setStrokeWidth(0.8f + 3.2f * (1f - ph));
                     c.drawCircle(f.x, f.y, f.r * (0.5f + 1.5f * ph), ringP);
                 }
-                float grav = f.kind == 1 ? 380f : (f.kind == 0 ? 200f : 60f);
+                float grav = f.kind == 1 ? 1000f : (f.kind == 0 ? 520f : 200f);
                 for (int j = 0; j < f.n; j++) {
-                    float raw = (now - f.born) - f.pd[j];
-                    if (raw < 0f) continue;
-                    float lim = f.down ? (float) (now - f.born) : (float) (f.up - f.born);
-                    float raw0 = Math.max(0f, lim - f.pd[j]);
-                    float idx = (float) Math.floor(raw0 / LIFE);
-                    float tt = raw - idx * LIFE;
-                    if (!f.down && tt >= LIFE) continue;
-                    if (f.down && tt >= LIFE) tt = tt % LIFE;
+                    float tt = (now - f.born) - f.pd[j];
+                    if (tt < 0f || tt >= LIFE) continue;
                     float ts = tt / 1000f;
-                    float ang = f.pa[j] + idx * 0.9f;
-                    if (f.kind == 2) ang += ts * 2.2f;
+                    float ang = f.pa[j];
+                    if (f.kind == 2) ang += ts * 4f;
                     float px = f.x + (float) Math.cos(ang) * f.ps[j] * ts;
                     float py = f.y + (float) Math.sin(ang) * f.ps[j] * ts + 0.5f * grav * ts * ts;
                     float lf = tt / LIFE;
