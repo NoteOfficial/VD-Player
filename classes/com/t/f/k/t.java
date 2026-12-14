@@ -45,7 +45,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * TKxFreeApk - Spider Web 3D Dialog (Welcome + JSON Update)
+ * TKxFreeApk - Spider Web 3D Dialog (Welcome + JSON Update, page-flip)
  * Package: com.t.f.k   Class: t   Method: k(Activity)
  * Hook: invoke-static {p0}, Lcom/t/f/k/t;->k(Landroid/app/Activity;)V
  */
@@ -69,7 +69,7 @@ public class t {
     // ---- আপডেট (JSON) অংশ ----
     public static boolean UPDATE_ENABLED = true;            // false দিলে আপডেট সিস্টেম বন্ধ
     public static String CONTROL_URL = "https://raw.githubusercontent.com/YOUR_NAME/YOUR_REPO/main/control/update.json";
-    public static String DEF_UPD_TITLE = "Update Available";
+    public static String DEF_UPD_TITLE = "UPDATE AVAILABLE";
     public static String DEF_UPD_MSG = "A new version is ready. Please update now.";
     public static String DEF_UPD_BTN = "UPDATE NOW";
     // ===================================================================
@@ -77,10 +77,12 @@ public class t {
     // ===================================================================
 
     static final float DW = 900f;
-    static final float DH = 1100f;
+    static final float DH = 1220f;
     static final String PREF = "t_f_k_p";
     static Dialog cur;
+    static Ctl curCtl;
     static volatile boolean shown;
+    static volatile boolean updShown;
 
     // ------------------------------------------------------------------
     // Entry point
@@ -90,6 +92,7 @@ public class t {
         try {
             if (act == null) return;
             shown = false;
+            updShown = false;
             final Handler h = new Handler(Looper.getMainLooper());
             h.postDelayed(new Runnable() {
                 public void run() {
@@ -110,7 +113,7 @@ public class t {
     }
 
     static void first(Activity act) {
-        if (dead(act)) return;
+        if (dead(act) || shown) return;
         SharedPreferences sp = act.getSharedPreferences(PREF, 0);
         if (UPDATE_ENABLED) {
             Upd u = parse(act, sp.getString("json", null));
@@ -133,6 +136,7 @@ public class t {
         } catch (Throwable e) {
         }
         shown = true;
+        if (u != null) updShown = true;
         try {
             new Ctl(act, u).open();
         } catch (Throwable e) {
@@ -203,7 +207,7 @@ public class t {
             if (maint) {
                 String mm = clip(j.optString("maintenance_message", ""), 400);
                 if (mm.length() > 0) msg = mm;
-                if (title.length() == 0) title = "Maintenance";
+                if (title.length() == 0) title = "MAINTENANCE";
             }
             if (title.length() == 0) title = DEF_UPD_TITLE;
             if (msg.length() == 0) msg = DEF_UPD_MSG;
@@ -270,9 +274,15 @@ public class t {
                     h.post(new Runnable() {
                         public void run() {
                             try {
-                                if (shown || dead(act)) return;
+                                if (dead(act)) return;
                                 Upd u = parse(act, js);
-                                if (u != null && due(act.getSharedPreferences(PREF, 0), u)) show(act, u);
+                                if (u == null || !due(act.getSharedPreferences(PREF, 0), u)) return;
+                                Ctl c = curCtl;
+                                if (c != null && c.alive) {
+                                    if (c.u == null) c.swap(u);
+                                } else if (!updShown) {
+                                    show(act, u);
+                                }
                             } catch (Throwable e) {
                             }
                         }
@@ -303,6 +313,10 @@ public class t {
         return v < lo ? lo : (v > hi ? hi : v);
     }
 
+    static float lerp(float a, float b, float t) {
+        return a + (b - a) * t;
+    }
+
     static float back(float p) {
         if (p <= 0f) return 0f;
         if (p >= 1f) return 1f;
@@ -321,6 +335,15 @@ public class t {
         h *= 0x85ebca6b;
         h ^= h >>> 13;
         return (h & 0xFFFF) / 65535f;
+    }
+
+    static int mix(int a, int b, float t) {
+        int ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+        int br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+        int r = (int) (ar + (br - ar) * t);
+        int g = (int) (ag + (bg - ag) * t);
+        int bl = (int) (ab + (bb - ab) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
     }
 
     static Paint fill(int color) {
@@ -348,6 +371,15 @@ public class t {
         return p;
     }
 
+    static Paint txm(int color, float size) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Typeface tf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        if (tf != null) p.setTypeface(tf);
+        p.setTextSize(size);
+        p.setColor(color);
+        return p;
+    }
+
     static float fit(Paint p, String s, float base, float maxW) {
         p.setTextSize(base);
         float w = p.measureText(s);
@@ -357,6 +389,27 @@ public class t {
             return z;
         }
         return base;
+    }
+
+    /** Solid thickness: stacked copies of a path pushed along (ex, ey). */
+    static void extr(Canvas cn, Path p, Paint tmp, int cFar, int cNear, int n, float ex, float ey) {
+        for (int i = n; i >= 1; i--) {
+            float f = i / (float) n;
+            tmp.setColor(mix(cNear, cFar, f));
+            cn.save();
+            cn.translate(ex * f, ey * f);
+            cn.drawPath(p, tmp);
+            cn.restore();
+        }
+    }
+
+    /** Solid thickness for text. */
+    static void xtext(Canvas cn, String s, float x, float y, Paint ex, int n, float dx, float dy) {
+        for (int i = n; i >= 1; i--) {
+            float f = i / (float) n;
+            ex.setColor(mix(0xFF7A0812, 0xFF260005, f));
+            cn.drawText(s, x + dx * i, y + dy * i, ex);
+        }
     }
 
     static void link(Activity act, String url) {
@@ -553,6 +606,15 @@ public class t {
             addView(p, new FrameLayout.LayoutParams(1, 1));
         }
 
+        void clearP() {
+            removeAllViews();
+            ps.clear();
+            cv = null;
+            bv = null;
+            lg = null;
+            fx = null;
+        }
+
         @Override
         protected void onMeasure(int wm, int hm) {
             float dn = getResources().getDisplayMetrics().density;
@@ -627,7 +689,7 @@ public class t {
             p = new Paint(base);
             p.clearShadowLayer();
             p.setColor(0xFFFFFFFF);
-            g = new LinearGradient(0, 0, w0, 0, new int[]{0x00FFFFFF, 0xD0FFFFFF, 0x00FFFFFF},
+            g = new LinearGradient(0, 0, w0, 0, new int[]{0x00FFFFFF, 0xC8FFFFFF, 0x00FFFFFF},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
             p.setShader(g);
         }
@@ -640,92 +702,98 @@ public class t {
         }
     }
 
-    // ---------------- Glass / red layers behind the card ----------------
+    // ---------------- Solid plates behind the card ----------------
     static final class LayerV extends P {
         final int kind;
-        final Paint pF = fill(0xFFFFFFFF);
-        final Paint pS = line(0xFFFFFFFF, 2.5f);
-        final Paint pR = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint pRb = line(0xFFFF4050, 3f);
+        final Paint pF = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint pS = line(0xFF6A1420, 3f);
+        final Paint pT = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint pStripe = line(0xFFFF6070, 5f);
         final Path tab = new Path();
+        final Path plate = new Path();
         final RectF rs = new RectF();
 
         LayerV(Context cx, int k, float dp) {
-            super(cx, -80, -80, 1060, 1260, dp);
+            super(cx, -80, -80, 1060, 1380, dp);
             kind = k;
-            tab.moveTo(540, 98);
-            tab.lineTo(800, 98);
-            tab.quadTo(870, 98, 870, 164);
-            tab.lineTo(870, 240);
-            tab.lineTo(540, 240);
+            pT.setStyle(Paint.Style.FILL);
+            tab.moveTo(560, 94);
+            tab.lineTo(790, 94);
+            tab.quadTo(850, 94, 850, 154);
+            tab.lineTo(850, 270);
+            tab.lineTo(560, 270);
             tab.close();
-            pR.setShader(new LinearGradient(0, 98, 0, 240, 0xFFE01828, 0xFF5A0610, Shader.TileMode.CLAMP));
+            pF.setShader(new LinearGradient(0, 94, 0, 1140, 0xFF2A1218, 0xFF12070A, Shader.TileMode.CLAMP));
+            if (k == 0) rs.set(58, 100, 842, 1138);
+            else rs.set(44, 150, 856, 1150);
+            plate.addRoundRect(rs, 86, 86, Path.Direction.CW);
         }
 
         void d(Canvas cn, long now) {
-            if (kind == 0) {
-                rs.set(26, 110, 874, 1090);
-                pF.setAlpha(0x14);
-                pS.setAlpha(0x44);
-                cn.drawRoundRect(rs, 86, 86, pF);
-                cn.drawRoundRect(rs, 86, 86, pS);
-            } else if (kind == 1) {
-                rs.set(6, 160, 894, 1100);
-                pF.setAlpha(0x0C);
-                pS.setAlpha(0x2A);
-                cn.drawRoundRect(rs, 92, 92, pF);
-                cn.drawRoundRect(rs, 92, 92, pS);
+            if (kind == 2) {
+                extr(cn, tab, pT, 0xFF3A0008, 0xFF8A0A18, 8, -st.ry * 0.5f, 9f);
+                pT.setShader(null);
+                pT.setColor(0xFFD8142A);
+                cn.drawPath(tab, pT);
+                pStripe.setAlpha(150 + (int) (80 * sn(now / 600.0)));
+                cn.drawLine(610, 118, 820, 118, pStripe);
+                cn.drawLine(640, 140, 820, 140, pStripe);
+                cn.drawPath(tab, pS);
             } else {
-                pR.setAlpha(210 + (int) (40 * sn(now / 700.0)));
-                cn.drawPath(tab, pR);
-                cn.drawPath(tab, pRb);
-                cn.drawLine(600, 120, 840, 120, pRb);
+                extr(cn, plate, pT, 0xFF160508, 0xFF3A0C14, 7, -st.ry * 0.5f, 10f);
+                cn.drawPath(plate, pF);
+                cn.drawPath(plate, pS);
             }
         }
     }
 
-    // ---------------- The card ----------------
+    // ---------------- The card (solid, extruded, beveled) ----------------
     static final class CardV extends P {
         final Path card = new Path();
         final Path webs = new Path();
         final Path webC = new Path();
         final Path band = new Path();
+        final Path spike = new Path();
         final Paint pShadow = fill(0xFF000000);
+        final Paint pSide = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint pCarbon = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint pOver = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint pWeb = line(0xFFFF2A3A, 2.2f);
-        final Paint pWebC = line(0xFFFF2A3A, 1.6f);
-        final Paint pIn = line(0xFFFF2A3A, 2f);
+        final Paint pWeb = line(0xFFFF2A3A, 2f);
+        final Paint pWebC = line(0xFFFF2A3A, 1.5f);
+        final Paint pInD = line(0xFF000000, 4f);
+        final Paint pInL = line(0xFFFF3A4A, 2.4f);
         final Paint pPanel = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint pPanelB = line(0xFFFFFFFF, 2f);
-        final Paint pG1 = line(0xFFFF1E2D, 30f);
-        final Paint pG2 = line(0xFFFF1E2D, 18f);
-        final Paint pG3 = line(0xFFFF1E2D, 10f);
-        final Paint pB1 = line(0xFFC8101E, 7f);
-        final Paint pB2 = line(0xFFFF5262, 2.6f);
+        final Paint pPanelD = line(0xFF000000, 4f);
+        final Paint pPanelL = line(0xFFFF4A5A, 2f);
+        final Paint pG1 = line(0xFFFF1E2D, 26f);
+        final Paint pG2 = line(0xFFFF1E2D, 14f);
+        final Paint pB1 = line(0xFFB00E1C, 8f);
+        final Paint pBev = line(0xFFFFFFFF, 3.6f);
         final Paint pSw = line(0xFFFFFFFF, 6f);
         final Paint pBand = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint pSpark = line(0xFFFFFFFF, 2.6f);
+        final Paint pSp = fill(0xFF0B0B10);
+        final Paint pSpR = line(0xFFFF2A3A, 2.4f);
         final SweepGradient sweep;
         final Matrix mSw = new Matrix();
         final RectF rs = new RectF();
-        final RectF rIn = new RectF(88, 170, 812, 1030);
-        final RectF rPanel = new RectF(110, 500, 790, 800);
-        final float[] spx = {120f, 700f, 830f, 90f, 450f, 800f};
-        final float[] spy = {90f, 140f, 600f, 700f, 1066f, 1040f};
+        final RectF rIn = new RectF(100, 240, 800, 1076);
+        final RectF rPanel = new RectF(153, 552, 747, 849);
+        final float[] spx = {130f, 700f, 810f, 95f, 450f, 790f};
+        final float[] spy = {110f, 130f, 640f, 760f, 1115f, 1090f};
 
         CardV(Context cx) {
-            super(cx, -60, -40, 1020, 1220, 0f);
-            card.moveTo(50, 134);
-            card.quadTo(50, 74, 110, 74);
-            card.lineTo(500, 74);
-            card.cubicTo(540, 74, 545, 128, 590, 128);
-            card.lineTo(786, 128);
-            card.quadTo(850, 128, 850, 192);
-            card.lineTo(850, 1006);
-            card.quadTo(850, 1070, 786, 1070);
-            card.lineTo(114, 1070);
-            card.quadTo(50, 1070, 50, 1006);
+            super(cx, -60, -40, 1020, 1340, 0f);
+            card.moveTo(75, 134);
+            card.quadTo(75, 74, 135, 74);
+            card.lineTo(505, 74);
+            card.cubicTo(540, 74, 548, 124, 590, 124);
+            card.lineTo(765, 124);
+            card.quadTo(825, 124, 825, 184);
+            card.lineTo(825, 1061);
+            card.quadTo(825, 1121, 765, 1121);
+            card.lineTo(135, 1121);
+            card.quadTo(75, 1121, 75, 1061);
             card.close();
 
             Bitmap bm = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
@@ -741,68 +809,109 @@ public class t {
             mm.setScale(1.6f, 1.6f);
             bs.setLocalMatrix(mm);
             pCarbon.setShader(bs);
-            pOver.setShader(new LinearGradient(0, 74, 0, 1070, new int[]{0x00000000, 0x00000000, 0x66500008},
+            pOver.setShader(new LinearGradient(0, 74, 0, 1121, new int[]{0x00000000, 0x00000000, 0x66500008},
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-            pPanel.setShader(new LinearGradient(0, 500, 0, 800, 0x66000000, 0x33200008, Shader.TileMode.CLAMP));
-            pBand.setShader(new LinearGradient(0, 0, 260, 0, new int[]{0x00FFFFFF, 0x38FFFFFF, 0x00FFFFFF},
+            pPanel.setShader(new LinearGradient(0, 552, 0, 849, 0xAA000000, 0x77100004, Shader.TileMode.CLAMP));
+            pBev.setShader(new LinearGradient(75, 74, 825, 1121, new int[]{0xFFFFB0B8, 0xFFFF3A4A, 0xFF6A0612, 0xFF2A0004},
+                    new float[]{0f, 0.3f, 0.7f, 1f}, Shader.TileMode.CLAMP));
+            pBand.setShader(new LinearGradient(0, 0, 260, 0, new int[]{0x00FFFFFF, 0x30FFFFFF, 0x00FFFFFF},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-            band.moveTo(0, 1030);
-            band.lineTo(90, 1030);
-            band.lineTo(260, 170);
-            band.lineTo(170, 170);
+            band.moveTo(0, 1076);
+            band.lineTo(90, 1076);
+            band.lineTo(260, 240);
+            band.lineTo(170, 240);
             band.close();
             sweep = new SweepGradient(450, 600, new int[]{0x00FF3040, 0xFFFF2A3A, 0xFFFFE0E4, 0x00FF3040, 0x00FF3040},
                     new float[]{0f, 0.2f, 0.26f, 0.34f, 1f});
             pSw.setShader(sweep);
-            web(webs, 74, 98, 250, 250, 0, 90, 6, 5);
-            web(webs, 826, 152, 250, 250, 90, 180, 6, 5);
-            web(webs, 74, 1046, 260, 260, 270, 360, 6, 5);
-            web(webs, 826, 1046, 260, 260, 180, 270, 6, 5);
-            web(webC, 450, 600, 350, 420, 0, 360, 14, 7);
+            // corner claw: three tapered spikes
+            spike.moveTo(0, 0);
+            spike.lineTo(14, -12);
+            spike.lineTo(66, 4);
+            spike.lineTo(18, 14);
+            spike.lineTo(8, 66);
+            spike.lineTo(-12, 14);
+            spike.lineTo(32, 32);
+            spike.lineTo(14, 14);
+            spike.close();
+            web(webs, 100, 100, 240, 240, 0, 90, 6, 5);
+            web(webs, 800, 150, 240, 240, 90, 180, 6, 5);
+            web(webs, 100, 1096, 250, 250, 270, 360, 6, 5);
+            web(webs, 800, 1096, 250, 250, 180, 270, 6, 5);
+            web(webC, 450, 610, 340, 480, 0, 360, 14, 7);
+        }
+
+        void claw(Canvas cn, float x, float y, float sx, float sy) {
+            cn.save();
+            cn.translate(x, y);
+            cn.scale(sx, sy);
+            cn.drawPath(spike, pSp);
+            cn.drawPath(spike, pSpR);
+            cn.restore();
         }
 
         void d(Canvas cn, long now) {
-            float ox = -st.ry * 2.5f, oy = 26f + st.rx * 2f;
+            float ox = -st.ry * 2.5f, oy = 30f + st.rx * 2f;
             for (int i = 0; i < 6; i++) {
-                float e = (5 - i) * 7f;
-                pShadow.setAlpha(16);
-                rs.set(50 - e + ox, 100 - e + oy, 850 + e + ox, 1070 + e + oy);
+                float e = (5 - i) * 8f;
+                pShadow.setAlpha(18);
+                rs.set(75 - e + ox, 100 - e + oy, 825 + e + ox, 1121 + e + oy);
                 cn.drawRoundRect(rs, 70 + e, 70 + e, pShadow);
             }
+            // thickness (solid side wall)
+            float exx = cl(-st.ry * 1.0f, -14f, 14f);
+            float eyy = cl(18f + st.rx * 0.8f, 6f, 30f);
+            extr(cn, card, pSide, 0xFF2A0408, 0xFF9A1020, 10, exx, eyy);
+            // face
             cn.drawPath(card, pCarbon);
             cn.drawPath(card, pOver);
             pWebC.setAlpha(46);
             cn.drawPath(webC, pWebC);
             pWeb.setAlpha(150 + (int) (60 * sn(now / 900.0)));
             cn.drawPath(webs, pWeb);
-            pIn.setAlpha(120);
-            cn.drawRoundRect(rIn, 40, 40, pIn);
-            cn.drawRoundRect(rPanel, 44, 44, pPanel);
-            pPanelB.setAlpha(60);
-            cn.drawRoundRect(rPanel, 44, 44, pPanelB);
+            // inner frame : engraved (dark line + light line shifted)
+            pInD.setAlpha(190);
+            cn.drawRoundRect(rIn, 36, 36, pInD);
+            cn.save();
+            cn.translate(1.8f, 1.8f);
+            pInL.setAlpha(190);
+            cn.drawRoundRect(rIn, 36, 36, pInL);
+            cn.restore();
+            // feature panel : sunken tray
+            cn.drawRoundRect(rPanel, 36, 36, pPanel);
+            pPanelD.setAlpha(210);
+            cn.drawRoundRect(rPanel, 36, 36, pPanelD);
+            cn.save();
+            cn.translate(1.5f, 2f);
+            pPanelL.setAlpha(140);
+            cn.drawRoundRect(rPanel, 36, 36, pPanelL);
+            cn.restore();
 
-            // diagonal sheen across the card (inside the inner frame)
+            // diagonal sheen inside the frame
             float ph = (now % 5200L) / 5200f;
             cn.save();
-            cn.clipRect(88, 170, 812, 1030);
+            cn.clipRect(100, 240, 800, 1076);
             cn.translate(-300f + 1300f * ph, 0f);
             cn.drawPath(band, pBand);
             cn.restore();
 
-            // border glow
+            // border: glow + metal bevel + travelling light
             pG1.setAlpha(18);
-            pG2.setAlpha(30);
-            pG3.setAlpha(60);
+            pG2.setAlpha(34);
             cn.drawPath(card, pG1);
             cn.drawPath(card, pG2);
-            cn.drawPath(card, pG3);
             cn.drawPath(card, pB1);
-            cn.drawPath(card, pB2);
+            cn.drawPath(card, pBev);
             mSw.setRotate((now % 4200L) / 4200f * 360f, 450, 600);
             sweep.setLocalMatrix(mSw);
             cn.drawPath(card, pSw);
 
-            // sparkles
+            // thorn corners
+            claw(cn, 86, 90, 1f, 1f);
+            claw(cn, 814, 140, -1f, 1f);
+            claw(cn, 86, 1110, 1f, -1f);
+            claw(cn, 814, 1110, -1f, -1f);
+
             for (int i = 0; i < spx.length; i++) {
                 float p = ((now + i * 430L) % 2400L) / 2400f;
                 float sz = 11f * sn(Math.PI * p);
@@ -815,50 +924,316 @@ public class t {
         }
     }
 
-    // ---------------- Spider ornaments ----------------
-    static final class SpiderV extends P {
-        final float x, y, sc, thread, ph;
-        final Paint pBody = fill(0xFF140507);
-        final Paint pLeg = line(0xFFFF2A3A, 3f);
+    // ---------------- Spiders that walk all over the dialog ----------------
+    static final class WalkV extends P {
+        static final int N = 8;
+        final float[] x = new float[N], y = new float[N], hd = new float[N], tx = new float[N], ty = new float[N];
+        final float[] sp = new float[N], ph = new float[N], sc = new float[N];
+        final long[] pauseUntil = new long[N], nextPick = new long[N];
+        final Random r = new Random();
+        long last;
+        final Paint pBody = fill(0xFF0E0508);
+        final Paint pHi = fill(0xFFFFFFFF);
         final Paint pMark = fill(0xFFFF2A3A);
-        final Paint pTh = line(0xFFFFB0B8, 1.8f);
-        final Paint pGlow = fill(0xFFFF2A3A);
+        final Paint pLegO = line(0xFF0A0306, 5f);
+        final Paint pLeg = line(0xFFFF3040, 2.2f);
+        final Paint pSh = fill(0xFF000000);
 
-        SpiderV(Context cx, float x0, float y0, float s0, float th, float phase, float dp) {
-            super(cx, x0 - 75 * s0, th > 0 ? y0 - th - 12 : y0 - 60 * s0, 150 * s0,
-                    th > 0 ? th + 12 + 75 * s0 : 135 * s0, dp);
-            x = x0;
-            y = y0;
-            sc = s0;
-            thread = th;
-            ph = phase;
+        WalkV(Context cx) {
+            super(cx, 0, 0, DW, DH, 0.15f);
+            for (int i = 0; i < N; i++) {
+                x[i] = rr(130, 770);
+                y[i] = rr(200, 1080);
+                hd[i] = rr(0, 6.28f);
+                sc[i] = rr(0.62f, 0.95f);
+                sp[i] = rr(45, 85);
+                ph[i] = rr(0, 6f);
+                tx[i] = x[i];
+                ty[i] = y[i];
+            }
+        }
+
+        float rr(float a, float b) {
+            return a + r.nextFloat() * (b - a);
+        }
+
+        void pick(int i, long now) {
+            tx[i] = rr(120, 780);
+            ty[i] = rr(190, 1095);
+            nextPick[i] = now + (long) rr(2500, 6000);
         }
 
         void d(Canvas cn, long now) {
-            float bob = thread > 0 ? sn(now / 650.0 + ph) * 8f : 0f;
-            float sy = y + bob;
-            float sx = x + (thread > 0 ? sn(now / 1300.0 + ph) * 3f : sn(now / 500.0 + ph) * 2f);
-            float sw = sn(now / 180.0 + ph) * (thread > 0 ? 4f : 7f);
-            if (thread > 0) cn.drawLine(x, y - thread, sx, sy - 6 * sc, pTh);
-            pGlow.setAlpha(34);
-            cn.drawCircle(sx, sy, 40 * sc, pGlow);
-            spider(cn, sx, sy, sc, sw, pBody, pLeg, pMark);
+            float dt = last == 0L ? 16f : Math.min(50f, (float) (now - last));
+            last = now;
+            for (int i = 0; i < N; i++) {
+                boolean moving = false;
+                if (now >= pauseUntil[i]) {
+                    float ddx = tx[i] - x[i], ddy = ty[i] - y[i];
+                    float dist = (float) Math.sqrt(ddx * ddx + ddy * ddy);
+                    if (dist < 14f || now > nextPick[i]) {
+                        pick(i, now);
+                        if (r.nextInt(4) == 0) pauseUntil[i] = now + (long) rr(500, 1400);
+                    } else {
+                        float want = (float) Math.atan2(ddy, ddx);
+                        float da = want - hd[i];
+                        while (da > Math.PI) da -= 6.2831855f;
+                        while (da < -Math.PI) da += 6.2831855f;
+                        float mt = 3.2f * dt / 1000f;
+                        hd[i] += cl(da, -mt, mt);
+                        float v = sp[i] * (Math.abs(da) > 1.2f ? 0.3f : 1f);
+                        float step = v * dt / 1000f;
+                        x[i] += cs(hd[i]) * step;
+                        y[i] += sn(hd[i]) * step;
+                        ph[i] += step * 0.022f;
+                        moving = true;
+                    }
+                }
+                draw(cn, x[i], y[i], hd[i], sc[i], ph[i], moving);
+            }
+        }
+
+        void draw(Canvas cn, float px, float py, float h, float s, float phase, boolean moving) {
+            cn.save();
+            cn.translate(px, py);
+            cn.rotate((float) Math.toDegrees(h));
+            cn.scale(s, s);
+            pSh.setAlpha(60);
+            cn.drawCircle(3, 6, 15, pSh);
+            for (int sd = -1; sd <= 1; sd += 2) {
+                for (int i = 0; i < 4; i++) {
+                    float th = (float) Math.toRadians(32 + i * 38);
+                    float sw = moving ? sn(phase * 6.2832f * 3f + i * 1.57f + (sd > 0 ? 0f : 3.14f)) * 0.32f : 0f;
+                    float a1 = th + sw;
+                    float bx = 7 - i * 5;
+                    float jx = bx + cs(a1) * 20f;
+                    float jy = sd * (5 + sn(a1) * 20f);
+                    float a2 = a1 + (i < 2 ? 0.55f : -0.55f);
+                    float fx = jx + cs(a2) * 17f;
+                    float fy = jy + sd * sn(a2) * 17f;
+                    cn.drawLine(bx, sd * 5, jx, jy, pLegO);
+                    cn.drawLine(jx, jy, fx, fy, pLegO);
+                    cn.drawLine(bx, sd * 5, jx, jy, pLeg);
+                    cn.drawLine(jx, jy, fx, fy, pLeg);
+                }
+            }
+            cn.drawCircle(-8, 0, 12, pBody);
+            cn.drawCircle(8, 0, 8, pBody);
+            cn.drawCircle(-8, 0, 4, pMark);
+            pHi.setAlpha(110);
+            cn.drawCircle(-11, -5, 4, pHi);
+            cn.drawCircle(12, -3, 1.6f, pMark);
+            cn.drawCircle(12, 3, 1.6f, pMark);
+            cn.restore();
         }
     }
 
-    // ---------------- Logo (round, flips between my logo and app icon) ----------------
+    // ---------------- Original web-hero (not a licensed character) ----------------
+    static final class HeroV extends P {
+        final float bx, by, hs, fl, ax, ay, idleRot;
+        final long off;
+        final boolean spin;
+        final Paint pL = line(0xFF000000, 12f);
+        final Paint pFill = fill(0xFFC8101E);
+        final Paint pDk = fill(0xFF14141C);
+        final Paint pEye = fill(0xFFB8F4FF);
+        final Paint pEyeO = line(0xFF000000, 1.6f);
+        final Paint pWebL = line(0xFFFFFFFF, 2.4f);
+        final Paint pWebG = line(0xFFFF8A94, 8f);
+        final Paint pThin = line(0xFF12040A, 1.4f);
+        final Paint pHexO = line(0xFFFF8A94, 1.6f);
+        final Paint pTorso = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint pShd = fill(0xFF000000);
+        final Path torso = new Path();
+        final Path eyeL = new Path();
+        final Path eyeR = new Path();
+        final Path wp = new Path();
+        final Path hx = hex(6.5f);
+
+        HeroV(Context cx, float x, float y, float s, float f, float anx, float any, float irot, long o, boolean sp) {
+            super(cx, 0, 0, DW, DH, 0.5f);
+            bx = x;
+            by = y;
+            hs = s;
+            fl = f;
+            ax = anx;
+            ay = any;
+            idleRot = irot;
+            off = o;
+            spin = sp;
+            torso.moveTo(-15, -38);
+            torso.lineTo(15, -38);
+            torso.lineTo(10, 2);
+            torso.lineTo(-10, 2);
+            torso.close();
+            pTorso.setShader(new LinearGradient(-15, -38, 15, 2, 0xFFFF4A58, 0xFF8A0612, Shader.TileMode.CLAMP));
+            eyeL.moveTo(-11, -58);
+            eyeL.lineTo(-2, -55);
+            eyeL.lineTo(-5, -50);
+            eyeL.lineTo(-10, -53);
+            eyeL.close();
+            eyeR.moveTo(11, -58);
+            eyeR.lineTo(2, -55);
+            eyeR.lineTo(5, -50);
+            eyeR.lineTo(10, -53);
+            eyeR.close();
+        }
+
+        void limb(Canvas cn, float x0, float y0, float x1, float y1, int col, float w) {
+            pL.setColor(0xFF0A0306);
+            pL.setStrokeWidth(w + 4f);
+            cn.drawLine(x0, y0, x1, y1, pL);
+            pL.setColor(col);
+            pL.setStrokeWidth(w);
+            cn.drawLine(x0, y0, x1, y1, pL);
+            pL.setColor(0x55FFFFFF);
+            pL.setStrokeWidth(w * 0.26f);
+            cn.drawLine(x0 - w * 0.2f, y0 - w * 0.2f, x1 - w * 0.2f, y1 - w * 0.2f, pL);
+        }
+
+        void d(Canvas cn, long now) {
+            long t = (now + off) % 8000L;
+            float offx = 0f, offy = 0f, rot = idleRot, aimK = 0f, webP = 0f, webA = 1f;
+            if (t < 2800L) {
+                aimK = 0f;
+            } else if (t < 3500L) {
+                float p = (t - 2800L) / 700f;
+                aimK = eo(p);
+                webP = p;
+            } else if (t < 5500L) {
+                float q = (t - 3500L) / 2000f;
+                aimK = 1f;
+                webP = 1f;
+                float ar = sn(Math.PI * q);
+                offx = (ax - bx) * 0.2f * ar;
+                offy = (ay - by) * 0.2f * ar + 12f * sn(q * 6.2832f);
+                if (spin) rot = idleRot - 360f * eo(q) * fl;
+                else rot = idleRot + 14f * sn(q * 6.2832f) * fl;
+            } else if (t < 6500L) {
+                float p = (t - 5500L) / 1000f;
+                aimK = 1f - eo(p);
+                webP = 1f - eo(p);
+                webA = 1f - p * 0.6f;
+                offy = -8f * sn(p * 3.1416f) * (1f - p);
+            }
+            float bob = sn(now / 320.0) * 2f;
+
+            float sxw = bx + 14f * hs * fl, syw = by - 36f * hs;
+            float ldx = (ax - sxw) / (hs * fl), ldy = (ay - syw) / hs;
+            float aimT = (float) Math.toDegrees(Math.atan2(ldx, ldy));
+            if (aimT < 0f) aimT += 360f;
+
+            float uR = lerp(100f + bob * 2f, aimT, aimK);
+            float fR = lerp(140f, aimT, aimK);
+            float uL = -100f - aimK * 20f;
+            float fL = -140f - aimK * 10f;
+            float thR = 55f + 35f * aimK, shR = -20f - 50f * aimK;
+            float thL = -55f - 35f * aimK, shL = 20f + 50f * aimK;
+
+            float shRx = 14f, shRy = -36f + bob, shLx = -14f;
+            float eRx = shRx + sn(Math.toRadians(uR)) * 24f, eRy = shRy + cs(Math.toRadians(uR)) * 24f;
+            float hRx = eRx + sn(Math.toRadians(fR)) * 22f, hRy = eRy + cs(Math.toRadians(fR)) * 22f;
+            float eLx = shLx + sn(Math.toRadians(uL)) * 24f, eLy = shRy + cs(Math.toRadians(uL)) * 24f;
+            float hLx = eLx + sn(Math.toRadians(fL)) * 22f, hLy = eLy + cs(Math.toRadians(fL)) * 22f;
+            float kRx = 7f + sn(Math.toRadians(thR)) * 28f, kRy = 2f + bob + cs(Math.toRadians(thR)) * 28f;
+            float fRx = kRx + sn(Math.toRadians(shR)) * 28f, fRy = kRy + cs(Math.toRadians(shR)) * 28f;
+            float kLx = -7f + sn(Math.toRadians(thL)) * 28f, kLy = 2f + bob + cs(Math.toRadians(thL)) * 28f;
+            float fLx = kLx + sn(Math.toRadians(shL)) * 28f, fLy = kLy + cs(Math.toRadians(shL)) * 28f;
+
+            // ---- body ----
+            cn.save();
+            cn.translate(bx + offx, by + offy);
+            cn.rotate(rot);
+            cn.scale(hs * fl, hs);
+            pShd.setAlpha(50);
+            cn.drawCircle(4, 14, 30, pShd);
+            limb(cn, shLx, shRy, eLx, eLy, 0xFFA00C18, 10f);
+            limb(cn, eLx, eLy, hLx, hLy, 0xFFA00C18, 9f);
+            limb(cn, -7, 2 + bob, kLx, kLy, 0xFF22222C, 12f);
+            limb(cn, kLx, kLy, fLx, fLy, 0xFF22222C, 11f);
+            limb(cn, 7, 2 + bob, kRx, kRy, 0xFF2C2C38, 12f);
+            limb(cn, kRx, kRy, fRx, fRy, 0xFF2C2C38, 11f);
+            cn.drawCircle(fLx, fLy, 6.5f, pDk);
+            cn.drawCircle(fRx, fRy, 6.5f, pDk);
+            cn.save();
+            cn.translate(0, bob);
+            cn.drawPath(torso, pTorso);
+            cn.drawLine(0, -30, 0, 0, pThin);
+            cn.drawLine(-12, -30, 12, -30, pThin);
+            cn.drawLine(-9, -18, 9, -18, pThin);
+            cn.drawLine(-5, -38, -9, 0, pThin);
+            cn.drawLine(5, -38, 9, 0, pThin);
+            cn.save();
+            cn.translate(0, -24);
+            cn.drawPath(hx, pDk);
+            cn.drawPath(hx, pHexO);
+            cn.restore();
+            cn.drawRect(-10, -3, 10, 3, pDk);
+            cn.restore();
+            // head
+            cn.save();
+            cn.translate(0, bob);
+            cn.drawCircle(0, -54, 13.5f, pDk);
+            cn.drawCircle(0, -54, 12f, pFill);
+            for (int i = 0; i < 5; i++) {
+                float a = -2.6f + i * 0.5f;
+                cn.drawLine(cs(a) * 3f, -54 + sn(a) * 3f, cs(a) * 12f, -54 + sn(a) * 12f, pThin);
+            }
+            cn.drawPath(eyeL, pEye);
+            cn.drawPath(eyeL, pEyeO);
+            cn.drawPath(eyeR, pEye);
+            cn.drawPath(eyeR, pEyeO);
+            cn.restore();
+            limb(cn, shRx, shRy, eRx, eRy, 0xFFC8101E, 10f);
+            limb(cn, eRx, eRy, hRx, hRy, 0xFFC8101E, 9f);
+            cn.drawCircle(hLx, hLy, 6f, pDk);
+            cn.drawCircle(hRx, hRy, 6f, pDk);
+            cn.restore();
+
+            // ---- web line ----
+            if (webP > 0.01f) {
+                float lx = hRx * hs * fl, ly = hRy * hs;
+                float rr = (float) Math.toRadians(rot);
+                float wx = bx + offx + lx * cs(rr) - ly * sn(rr);
+                float wy = by + offy + lx * sn(rr) + ly * cs(rr);
+                float ex = wx + (ax - wx) * webP, ey = wy + (ay - wy) * webP;
+                float mx = (wx + ex) / 2f, my = (wy + ey) / 2f + 18f * (1f - webP * 0.7f) + sn(now / 180.0) * 2.5f;
+                wp.reset();
+                wp.moveTo(wx, wy);
+                wp.quadTo(mx, my, ex, ey);
+                pWebG.setAlpha((int) (60 * webA));
+                cn.drawPath(wp, pWebG);
+                pWebL.setAlpha((int) (255 * webA));
+                cn.drawPath(wp, pWebL);
+                if (webP > 0.97f) {
+                    for (int i = 0; i < 6; i++) {
+                        float a = i * 1.0472f;
+                        cn.drawLine(ax, ay, ax + cs(a) * 16f, ay + sn(a) * 16f, pWebL);
+                    }
+                    for (int i = 0; i < 6; i++) {
+                        float a = i * 1.0472f, b = (i + 1) * 1.0472f;
+                        cn.drawLine(ax + cs(a) * 9f, ay + sn(a) * 9f, ax + cs(b) * 9f, ay + sn(b) * 9f, pWebL);
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------- Logo (solid ring, flips between my logo and app icon) ----------------
     static final class LogoV extends P {
         Bitmap icon;
         int face;
         long flipT0, lastFlip;
         boolean switched;
         final Paint pGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint pRingBase = line(0xFF4A0810, 16f);
+        final Paint pDeep = line(0xFF300408, 18f);
+        final Paint pRingBase = line(0xFF8A0A18, 17f);
         final Paint pRingSw = line(0xFFFFFFFF, 14f);
-        final Paint pRingIn = line(0xFFFF6070, 3f);
+        final Paint pRingHi = line(0xFFFFB0B8, 2.6f);
+        final Paint pRingLo = line(0xFF200004, 3f);
         final Paint pFace = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint pIcon = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        final Paint pGloss = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint pDome = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint pRob = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint pWh = fill(0xFFFFFFFF);
         final Paint pDk = fill(0xFF12040A);
@@ -869,17 +1244,17 @@ public class t {
         final SweepGradient sw;
         final Matrix mR = new Matrix();
         final RectF rr = new RectF();
-        final RectF rGloss = new RectF(-84, -100, 84, -22);
 
         LogoV(Context cx) {
-            super(cx, 70, 172, 360, 360, 0.6f);
+            super(cx, 87, 243, 300, 300, 0.6f);
             pGlow.setShader(new RadialGradient(0, 0, 185, new int[]{0x66FF2A3A, 0x33FF1020, 0x00FF1020},
                     new float[]{0.55f, 0.8f, 1f}, Shader.TileMode.CLAMP));
             sw = new SweepGradient(0, 0, new int[]{0x22FF2A3A, 0xFFFF2A3A, 0xFFFFD0D6, 0x22FF2A3A, 0x22FF2A3A},
                     new float[]{0f, 0.35f, 0.42f, 0.5f, 1f});
             pRingSw.setShader(sw);
             pFace.setShader(new RadialGradient(0, -20, 120, 0xFF3C0A14, 0xFF0A0305, Shader.TileMode.CLAMP));
-            pGloss.setShader(new LinearGradient(0, -100, 0, -22, 0x66FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            pDome.setShader(new RadialGradient(-34, -50, 100, new int[]{0x66FFFFFF, 0x10FFFFFF, 0x00FFFFFF},
+                    new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
             pRob.setShader(new LinearGradient(0, -60, 0, 90, 0xFFFF4658, 0xFF7A0010, Shader.TileMode.CLAMP));
         }
 
@@ -949,15 +1324,21 @@ public class t {
                 }
             }
             cn.save();
-            cn.translate(250, 352);
+            cn.translate(237, 393);
+            cn.scale(0.72f, 0.72f);
             pGlow.setAlpha(170 + (int) (70 * sn(now / 600.0)));
             cn.drawCircle(0, 0, 185, pGlow);
+            // ring thickness
+            for (int i = 6; i >= 1; i--) {
+                pDeep.setColor(mix(0xFF6A0A14, 0xFF200004, i / 6f));
+                cn.drawCircle(i * 0.9f * cl(-st.ry * 0.1f, -1.5f, 1.5f), i * 2.2f, 126, pDeep);
+            }
             cn.drawCircle(0, 0, 126, pRingBase);
             mR.setRotate((now % 2600L) / 2600f * 360f);
             sw.setLocalMatrix(mR);
             cn.drawCircle(0, 0, 126, pRingSw);
-            pRingIn.setAlpha(150);
-            cn.drawCircle(0, 0, 113, pRingIn);
+            cn.drawCircle(-1.5f, -1.5f, 134, pRingHi);
+            cn.drawCircle(1.5f, 1.5f, 118, pRingLo);
             float pulse = 1f + 0.018f * sn(now / 500.0);
             cn.save();
             cn.scale(Math.max(0.02f, sxf) * pulse, pulse);
@@ -967,7 +1348,7 @@ public class t {
                 cn.drawCircle(0, 0, 106, pFace);
                 robot(cn, now);
             }
-            cn.drawOval(rGloss, pGloss);
+            cn.drawCircle(0, 0, 106, pDome);
             cn.restore();
             cn.restore();
         }
@@ -975,16 +1356,16 @@ public class t {
 
     // ---------------- Title ----------------
     static final class TitleV extends P {
-        final String pre, acc, suf;
+        final String full, pre, acc, suf;
         final float wPre, wAcc, wAll;
-        final Paint tp, pr;
+        final Paint tp, pr, ex;
         final Sheen sh;
 
         TitleV(Context cx, String text, String accent) {
-            super(cx, 400, 262, 460, 100, 0.9f);
-            tp = txt(0xFFFFFFFF, 68f);
-            tp.setShadowLayer(14f, 0f, 0f, 0xCCFF2030);
-            fit(tp, text, 68f, 390f);
+            super(cx, 340, 318, 400, 100, 0.9f);
+            full = text;
+            tp = txt(0xFFFFFFFF, 54f);
+            fit(tp, text, 54f, 300f);
             int idx = (accent != null && accent.length() > 0) ? text.lastIndexOf(accent) : -1;
             if (idx >= 0) {
                 pre = text.substring(0, idx);
@@ -997,48 +1378,52 @@ public class t {
             }
             wPre = tp.measureText(pre);
             wAcc = tp.measureText(acc);
-            wAll = wPre + wAcc + tp.measureText(suf);
+            wAll = tp.measureText(text);
+            ex = new Paint(tp);
+            tp.setShadowLayer(10f, 0f, 0f, 0xBBFF2030);
             pr = new Paint(tp);
             pr.setColor(0xFFFF2A3A);
-            sh = new Sheen(tp, 150f);
+            sh = new Sheen(tp, 120f);
         }
 
         void d(Canvas cn, long now) {
-            float by = 338f + sn(now / 700.0) * 2f;
-            cn.drawText(pre, 410, by, tp);
-            cn.drawText(acc, 410 + wPre, by, pr);
-            cn.drawText(suf, 410 + wPre + wAcc, by, tp);
+            float by = 393f + sn(now / 700.0) * 1.5f;
+            xtext(cn, full, 357, by, ex, 5, 0.9f, 1.5f);
+            cn.drawText(pre, 357, by, tp);
+            cn.drawText(acc, 357 + wPre, by, pr);
+            cn.drawText(suf, 357 + wPre + wAcc, by, tp);
             float ph = ((now + 300L) % 3600L) / 3600f;
-            float pos = 410 - 150 + (wAll + 300) * ph;
-            sh.draw(cn, pre, 410, by, pos);
-            sh.draw(cn, acc, 410 + wPre, by, pos);
-            sh.draw(cn, suf, 410 + wPre + wAcc, by, pos);
+            float pos = 357 - 120 + (wAll + 240) * ph;
+            sh.draw(cn, pre, 357, by, pos);
+            sh.draw(cn, acc, 357 + wPre, by, pos);
+            sh.draw(cn, suf, 357 + wPre + wAcc, by, pos);
         }
     }
 
     // ---------------- Sub text ----------------
     static final class SubV extends P {
         final String text;
-        final Paint tp;
+        final Paint tp, ex;
         final Sheen sh;
         final float tw;
 
         SubV(Context cx, String s0) {
-            super(cx, 400, 352, 460, 60, 0.85f);
+            super(cx, 340, 402, 400, 48, 0.85f);
             text = s0;
-            tp = txt(0xFFFF2A3A, 36f);
-            tp.setLetterSpacing(0.04f);
-            tp.setShadowLayer(8f, 0f, 0f, 0x99FF2030);
-            fit(tp, s0, 36f, 380f);
+            tp = txt(0xFFFF2A3A, 27f);
+            tp.setLetterSpacing(0.03f);
+            fit(tp, s0, 27f, 290f);
+            ex = new Paint(tp);
             tw = tp.measureText(s0);
-            sh = new Sheen(tp, 110f);
+            sh = new Sheen(tp, 90f);
         }
 
         void d(Canvas cn, long now) {
-            float by = 394f + sn(now / 800.0 + 1) * 1.5f;
-            cn.drawText(text, 410, by, tp);
+            float by = 430f + sn(now / 800.0 + 1) * 1.2f;
+            xtext(cn, text, 357, by, ex, 3, 0.6f, 1.1f);
+            cn.drawText(text, 357, by, tp);
             float ph = ((now + 1200L) % 3000L) / 3000f;
-            sh.draw(cn, text, 410, by, 410 - 110 + (tw + 220) * ph);
+            sh.draw(cn, text, 357, by, 357 - 90 + (tw + 180) * ph);
         }
     }
 
@@ -1047,28 +1432,27 @@ public class t {
         final Paint pTrack = fill(0xFF2A0A10);
         final Paint pBar = fill(0xFFFF2A3A);
         final Paint pGl = fill(0xFFFF2A3A);
-        final Paint pLn = line(0xFFFF6070, 1.6f);
+        final Paint pLn = line(0xFFFF6070, 1.4f);
         final RectF r1 = new RectF();
 
         BarV(Context cx) {
-            super(cx, 390, 408, 460, 56, 0.8f);
+            super(cx, 330, 448, 300, 36, 0.8f);
         }
 
         void d(Canvas cn, long now) {
-            r1.set(410, 426, 820, 438);
-            pTrack.setAlpha(200);
-            cn.drawRoundRect(r1, 6, 6, pTrack);
+            r1.set(357, 462, 585, 470);
+            cn.drawRoundRect(r1, 4, 4, pTrack);
             float t = (now % 2800L) / 1400f;
             if (t > 1f) t = 2f - t;
-            float x0 = 412 + 270f * eo(t);
-            r1.set(x0 - 6, 423, x0 + 136, 441);
+            float x0 = 358 + 150f * eo(t);
+            r1.set(x0 - 4, 459, x0 + 78, 473);
             pGl.setAlpha(60);
-            cn.drawRoundRect(r1, 9, 9, pGl);
-            r1.set(x0, 426, x0 + 124, 438);
-            cn.drawRoundRect(r1, 6, 6, pBar);
+            cn.drawRoundRect(r1, 7, 7, pGl);
+            r1.set(x0, 462, x0 + 70, 470);
+            cn.drawRoundRect(r1, 4, 4, pBar);
             pLn.setAlpha(120);
-            cn.drawLine(396, 432, 410, 432, pLn);
-            cn.drawLine(820, 432, 836, 432, pLn);
+            cn.drawLine(340, 466, 357, 466, pLn);
+            cn.drawLine(585, 466, 602, 466, pLn);
         }
     }
 
@@ -1076,72 +1460,94 @@ public class t {
     static final class FeatV extends P {
         final int kind;
         final String text;
-        final Paint tp = txt(0xFFFFFFFF, 40f);
+        final float cy;
+        final Paint tp = txm(0xFFFFFFFF, 31f);
         final Paint pBadge = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint pBadgeB = line(0xFFFF8A94, 3f);
+        final Paint pDeep = fill(0xFF3A0008);
+        final Paint pBadgeB = line(0xFFFF8A94, 2f);
         final Paint pGl = fill(0xFFFF2A3A);
-        final Paint pSym = line(0xFFFFFFFF, 4.5f);
+        final Paint pSym = line(0xFFFFFFFF, 3.4f);
         final Paint pSymF = fill(0xFFFFFFFF);
-        final Path hx = hex(36f);
-        final Path pl = plane(1.0f);
+        final Paint pSymD = line(0xAA000000, 3.4f);
+        final Paint pSymFD = fill(0xAA000000);
+        final Path hx = hex(27f);
+        final Path pl = plane(0.72f);
         final Path chk = new Path();
         final Path dia = new Path();
         final Sheen sh;
         final float tw;
 
-        FeatV(Context cx, float y0, float h0, int k, String s0) {
-            super(cx, 120, y0, 680, h0, 0.7f);
+        FeatV(Context cx, float cy0, int k, String s0) {
+            super(cx, 140, cy0 - 36, 620, 72, 0.7f);
+            cy = cy0;
             kind = k;
             text = s0;
-            fit(tp, s0, 40f, 540f);
+            fit(tp, s0, 31f, 470f);
+            tp.setShadowLayer(3f, 1f, 2f, 0xAA000000);
             tw = tp.measureText(s0);
-            sh = new Sheen(tp, 120f);
-            pBadge.setShader(new RadialGradient(0, -8, 44, 0xFFFF4A58, 0xFF8A0612, Shader.TileMode.CLAMP));
-            chk.moveTo(-14, 1);
-            chk.lineTo(-4, 11);
-            chk.lineTo(15, -10);
-            dia.moveTo(0, -17);
-            dia.lineTo(16, -4);
-            dia.lineTo(0, 17);
-            dia.lineTo(-16, -4);
+            sh = new Sheen(tp, 100f);
+            pBadge.setShader(new RadialGradient(-6, -8, 34, 0xFFFF4A58, 0xFF8A0612, Shader.TileMode.CLAMP));
+            chk.moveTo(-9, 1);
+            chk.lineTo(-3, 7);
+            chk.lineTo(10, -7);
+            dia.moveTo(0, -11);
+            dia.lineTo(11, -3);
+            dia.lineTo(0, 12);
+            dia.lineTo(-11, -3);
             dia.close();
         }
 
+        void sym(Canvas cn, Paint stroke, Paint filled) {
+            if (kind == 0) {
+                cn.drawPath(chk, stroke);
+            } else if (kind == 1) {
+                cn.drawPath(pl, filled);
+            } else if (kind == 2) {
+                cn.drawPath(dia, stroke);
+                cn.drawLine(-11, -3, 11, -3, stroke);
+            } else {
+                cn.drawCircle(-6, 0, 6, stroke);
+                cn.drawCircle(6, 0, 6, stroke);
+            }
+        }
+
         void d(Canvas cn, long now) {
-            float cy = dh / 2f + dy;
-            float pu = 1f + 0.06f * sn(now / 450.0 + kind);
+            float pu = 1f + 0.05f * sn(now / 450.0 + kind);
             cn.save();
-            cn.translate(dx + 58, cy);
+            cn.translate(209, cy);
             cn.scale(pu, pu);
-            pGl.setAlpha(46);
-            cn.drawCircle(0, 0, 46, pGl);
+            pGl.setAlpha(40);
+            cn.drawCircle(0, 0, 36, pGl);
+            for (int i = 4; i >= 1; i--) {
+                cn.save();
+                cn.translate(0, i * 1.4f);
+                pDeep.setColor(mix(0xFF6A0A14, 0xFF2A0006, i / 4f));
+                cn.drawPath(hx, pDeep);
+                cn.restore();
+            }
             cn.drawPath(hx, pBadge);
             cn.drawPath(hx, pBadgeB);
-            if (kind == 0) {
-                cn.drawPath(chk, pSym);
-            } else if (kind == 1) {
-                cn.drawPath(pl, pSymF);
-            } else if (kind == 2) {
-                cn.drawPath(dia, pSym);
-                cn.drawLine(-16, -4, 16, -4, pSym);
-            } else {
-                cn.drawCircle(-9, 0, 9, pSym);
-                cn.drawCircle(9, 0, 9, pSym);
-            }
+            cn.save();
+            cn.translate(1.3f, 1.6f);
+            sym(cn, pSymD, pSymFD);
             cn.restore();
-            float by = cy + 14f;
-            cn.drawText(text, dx + 130, by, tp);
+            sym(cn, pSym, pSymF);
+            cn.restore();
+            float by = cy + 11f;
+            cn.drawText(text, 253, by, tp);
             float ph = ((now + kind * 700L) % 4200L) / 4200f;
-            sh.draw(cn, text, dx + 130, by, dx + 130 - 120 + (tw + 240) * ph);
+            sh.draw(cn, text, 253, by, 253 - 100 + (tw + 200) * ph);
         }
     }
 
-    // ---------------- Button ----------------
+    // ---------------- Button (solid, pressable) ----------------
     static final class BtnV extends P {
         float pr, pv, target;
         final String text;
-        final Paint tp = txt(0xFFFFFFFF, 54f);
+        final Paint tp = txt(0xFFFFFFFF, 40f);
+        final Paint exT;
         final Paint pBody = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint pSide = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint pBord = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint pGloss = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint pGl = fill(0xFFFF1E2D);
@@ -1149,33 +1555,35 @@ public class t {
         final Paint pPl = fill(0xFFFFFFFF);
         final Path body = new Path();
         final Path band = new Path();
-        final Path pln = plane(1.7f);
-        final RectF rb = new RectF(230, 860, 670, 960);
-        final RectF rg = new RectF(246, 866, 654, 912);
+        final Path pln = plane(1.25f);
+        final RectF rb = new RectF(213, 886, 688, 973);
+        final RectF rg = new RectF(228, 891, 673, 931);
         final RectF rs = new RectF();
         final Sheen sh;
         final float tw;
 
         BtnV(Context cx, String s0) {
-            super(cx, 190, 820, 520, 180, 1.0f);
+            super(cx, 170, 850, 560, 170, 1.0f);
             text = s0;
-            tp.setShadowLayer(8f, 0f, 3f, 0xAA400008);
-            fit(tp, s0, 54f, 290f);
+            tp.setShadowLayer(5f, 0f, 2f, 0xAA400008);
+            fit(tp, s0, 40f, 270f);
+            exT = new Paint(tp);
+            exT.clearShadowLayer();
             tw = tp.measureText(s0);
-            sh = new Sheen(tp, 120f);
-            body.addRoundRect(rb, 50, 50, Path.Direction.CW);
-            pBody.setShader(new LinearGradient(0, 860, 0, 960, new int[]{0xFFFF5260, 0xFFD0101F, 0xFF7A000C},
+            sh = new Sheen(tp, 100f);
+            body.addRoundRect(rb, 43, 43, Path.Direction.CW);
+            pBody.setShader(new LinearGradient(0, 886, 0, 973, new int[]{0xFFFF5260, 0xFFD0101F, 0xFF8A0612},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             pBord.setStyle(Paint.Style.STROKE);
-            pBord.setStrokeWidth(4f);
-            pBord.setShader(new LinearGradient(0, 860, 0, 960, 0xFFFFB8C0, 0xFF8A0612, Shader.TileMode.CLAMP));
-            pGloss.setShader(new LinearGradient(0, 866, 0, 912, 0x88FFFFFF, 0x0AFFFFFF, Shader.TileMode.CLAMP));
-            pBand.setShader(new LinearGradient(0, 0, 90, 0, new int[]{0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF},
+            pBord.setStrokeWidth(3.4f);
+            pBord.setShader(new LinearGradient(0, 886, 0, 973, 0xFFFFC0C8, 0xFF8A0612, Shader.TileMode.CLAMP));
+            pGloss.setShader(new LinearGradient(0, 891, 0, 931, 0x88FFFFFF, 0x0AFFFFFF, Shader.TileMode.CLAMP));
+            pBand.setShader(new LinearGradient(0, 0, 80, 0, new int[]{0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-            band.moveTo(0, 960);
-            band.lineTo(60, 960);
-            band.lineTo(130, 860);
-            band.lineTo(70, 860);
+            band.moveTo(0, 973);
+            band.lineTo(55, 973);
+            band.lineTo(120, 886);
+            band.lineTo(65, 886);
             band.close();
         }
 
@@ -1183,32 +1591,40 @@ public class t {
             pv += (target - pr) * 0.18f;
             pv *= 0.72f;
             pr += pv;
-            float sc = 1f - 0.07f * pr;
-            cn.save();
-            cn.translate(450, 910 + 5f * pr);
-            cn.scale(sc, sc);
-            cn.translate(-450, -910);
+            float depthL = Math.max(2f, 11f * (1f - 0.85f * pr));
+            float drop = 11f - depthL;
             for (int i = 0; i < 3; i++) {
                 float e = 8f + i * 8f;
-                pGl.setAlpha(34 - i * 9 + (int) (8 * sn(now / 500.0)));
-                rs.set(rb.left - e, rb.top - e + 8, rb.right + e, rb.bottom + e + 8);
-                cn.drawRoundRect(rs, 50 + e, 50 + e, pGl);
+                pGl.setAlpha(32 - i * 9 + (int) (8 * sn(now / 500.0)));
+                rs.set(rb.left - e, rb.top - e + 10, rb.right + e, rb.bottom + e + 12);
+                cn.drawRoundRect(rs, 43 + e, 43 + e, pGl);
             }
+            // solid side wall
+            int steps = 6;
+            for (int i = steps; i >= 1; i--) {
+                float f = i / (float) steps;
+                pSide.setColor(mix(0xFF9A0A16, 0xFF3A0008, f));
+                rs.set(rb.left, rb.top + depthL * f, rb.right, rb.bottom + depthL * f);
+                cn.drawRoundRect(rs, 43, 43, pSide);
+            }
+            cn.save();
+            cn.translate(0, drop);
             cn.drawPath(body, pBody);
-            cn.drawRoundRect(rg, 40, 40, pGloss);
+            cn.drawRoundRect(rg, 36, 36, pGloss);
             cn.drawPath(body, pBord);
             cn.save();
             cn.clipPath(body);
             float ph = ((now + 500L) % 2600L) / 2600f;
-            cn.translate(200f + 520f * ph - 130f, 0f);
+            cn.translate(180f + 520f * ph - 120f, 0f);
             cn.drawPath(band, pBand);
             cn.restore();
-            float tx = 450 - (tw + 70) / 2f;
-            float by = 925f;
+            float tx = 450 - (tw + 56) / 2f;
+            float by = 940f;
+            xtext(cn, text, tx, by, exT, 3, 0.6f, 1.3f);
             cn.drawText(text, tx, by, tp);
-            sh.draw(cn, text, tx, by, tx - 120 + (tw + 240) * ph);
+            sh.draw(cn, text, tx, by, tx - 100 + (tw + 200) * ph);
             cn.save();
-            cn.translate(tx + tw + 44, 908 + sn(now / 380.0) * 2f);
+            cn.translate(tx + tw + 34, 927 + sn(now / 380.0) * 1.6f);
             cn.drawPath(pln, pPl);
             cn.restore();
             cn.restore();
@@ -1220,18 +1636,20 @@ public class t {
         final String txt;
         final int tc = 0xFFF4E4E4;
         final int bc = 0xFF2A0810;
-        final Paint tp = txt(0xFFF4E4E4, 30f);
+        final Paint tp = txm(0xFFF4E4E4, 22f);
         final Paint pF = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint pB = line(0xFFFF4050, 2.4f);
-        final RectF rp = new RectF(330, 990, 570, 1040);
+        final Paint pSd = fill(0xFF12030A);
+        final Paint pB = line(0xFFFF4050, 2f);
+        final RectF rp = new RectF(325, 1031, 574, 1078);
+        final RectF rq = new RectF();
         final float tw;
 
         CreditV(Context cx) {
-            super(cx, 300, 975, 300, 80, 0.5f);
+            super(cx, 305, 1015, 340, 85, 0.5f);
             txt = s1.r();
-            fit(tp, txt, 30f, 200f);
+            fit(tp, txt, 22f, 205f);
             tw = tp.measureText(txt);
-            pF.setShader(new LinearGradient(0, 990, 0, 1040, 0xFF3A0A12, 0xFF1A0508, Shader.TileMode.CLAMP));
+            pF.setShader(new LinearGradient(0, 1031, 0, 1078, 0xFF4A0E18, 0xFF1A0508, Shader.TileMode.CLAMP));
         }
 
         float sz() {
@@ -1239,15 +1657,17 @@ public class t {
         }
 
         void d(Canvas cn, long now) {
-            float f = 1f + 0.015f * sn(now / 600.0);
+            float f = 1f + 0.012f * sn(now / 600.0);
             cn.save();
-            cn.translate(450, 1015);
+            cn.translate(450, 1054);
             cn.scale(f, f);
-            cn.translate(-450, -1015);
-            cn.drawRoundRect(rp, 25, 25, pF);
+            cn.translate(-450, -1054);
+            rq.set(rp.left, rp.top + 5, rp.right, rp.bottom + 5);
+            cn.drawRoundRect(rq, 23, 23, pSd);
+            cn.drawRoundRect(rp, 23, 23, pF);
             pB.setAlpha(170 + (int) (60 * sn(now / 500.0)));
-            cn.drawRoundRect(rp, 25, 25, pB);
-            cn.drawText(txt, 450 - tw / 2f, 1026f, tp);
+            cn.drawRoundRect(rp, 23, 23, pB);
+            cn.drawText(txt, 450 - tw / 2f, 1062f, tp);
             cn.restore();
         }
     }
@@ -1349,18 +1769,20 @@ public class t {
     }
 
     // ==================================================================
-    //  Controller: dialog, ticker, touch, security hooks
+    //  Controller: dialog, ticker, touch, page flip, security hooks
     // ==================================================================
     static final class Ctl implements Runnable {
         final Activity act;
-        final Upd u;
+        Upd u;
+        Upd pending;
         final Handler mh = new Handler(Looper.getMainLooper());
         Dialog dlg;
         Root root;
         Stage st;
+        Bitmap iconBmp;
         volatile boolean alive;
-        boolean closing, ready, btnDown, logoDown;
-        long t0, tc0, lastChk, lastFxT;
+        boolean closing, ready, btnDown, logoDown, swapped;
+        long t0, ct0, tc0, lastChk, lastFxT, flipT0;
         float tgX, tgY, tiltX, tiltY, lastFxX, lastFxY;
         int clicks;
 
@@ -1369,7 +1791,7 @@ public class t {
             u = u1;
         }
 
-        void build() {
+        void buildChildren() {
             Context cx = act;
             String title = u == null ? CHANNEL : u.title;
             String accent = u == null ? ACCENT : "";
@@ -1391,31 +1813,23 @@ public class t {
                     fk.add(i);
                 }
             }
-            st = new Stage(cx, this);
-            st.addP(new LayerV(cx, 0, -0.55f));
-            st.addP(new LayerV(cx, 1, -0.3f));
+            st.addP(new LayerV(cx, 1, -0.55f));
+            st.addP(new LayerV(cx, 0, -0.3f));
             st.addP(new LayerV(cx, 2, -0.15f));
             st.addP(new CardV(cx));
-            st.addP(new SpiderV(cx, 520, 232, 1.2f, 100f, 0.2f, 0.4f));
-            st.addP(new SpiderV(cx, 660, 200, 0.9f, 0f, 1.7f, 0.4f));
-            st.addP(new SpiderV(cx, 150, 190, 1.0f, 0f, 3.1f, 0.5f));
-            st.addP(new SpiderV(cx, 70, 600, 0.8f, 0f, 2.2f, 0.3f));
-            st.addP(new SpiderV(cx, 830, 600, 0.8f, 0f, 0.9f, 0.3f));
-            st.addP(new SpiderV(cx, 835, 830, 0.8f, 0f, 4.0f, 0.3f));
-            st.addP(new SpiderV(cx, 790, 1020, 0.9f, 0f, 5.2f, 0.4f));
-            st.addP(new SpiderV(cx, 100, 995, 0.8f, 0f, 2.9f, 0.4f));
+            st.addP(new WalkV(cx));
             st.lg = new LogoV(cx);
             st.addP(st.lg);
+            if (iconBmp != null) st.lg.setIcon(iconBmp);
+            st.addP(new HeroV(cx, 237, 226, 1.75f, 1f, 400, 112, 0f, 0L, false));
+            st.addP(new HeroV(cx, 738, 372, 1.6f, -1f, 520, 138, -14f, 3500L, true));
             st.addP(new TitleV(cx, title, accent));
             st.addP(new SubV(cx, sub));
             st.addP(new BarV(cx));
             int n = fl.size();
-            if (n > 0) {
-                float rowH = Math.min(80f, 300f / n);
-                float top = 500f + (300f - rowH * n) / 2f;
-                for (int i = 0; i < n; i++) {
-                    st.addP(new FeatV(cx, top + i * rowH, rowH, fk.get(i) % 4, fl.get(i)));
-                }
+            for (int i = 0; i < n; i++) {
+                float cy = 700f + (i - (n - 1) / 2f) * 70f;
+                st.addP(new FeatV(cx, cy, fk.get(i) % 4, fl.get(i)));
             }
             st.bv = new BtnV(cx, btn);
             st.addP(st.bv);
@@ -1427,11 +1841,12 @@ public class t {
                 P p = st.ps.get(i);
                 if (!(p instanceof FxV)) p.setAlpha(0f);
             }
-            st.setAlpha(0f);
         }
 
         void open() {
-            build();
+            st = new Stage(act, this);
+            buildChildren();
+            st.setAlpha(0f);
             dlg = new Dialog(act, android.R.style.Theme_Translucent_NoTitleBar);
             dlg.setCancelable(false);
             dlg.setCanceledOnTouchOutside(false);
@@ -1453,17 +1868,43 @@ public class t {
                     alive = false;
                     mh.removeCallbacksAndMessages(null);
                     if (cur == dlg) cur = null;
+                    if (curCtl == Ctl.this) curCtl = null;
                 }
             });
             cur = dlg;
-            if (u != null) {
-                act.getSharedPreferences(PREF, 0).edit().putLong("upd_last", System.currentTimeMillis()).apply();
-            }
+            curCtl = this;
+            if (u != null) markUpd();
             alive = true;
             t0 = AnimationUtils.currentAnimationTimeMillis();
+            ct0 = t0;
             dlg.show();
             root.postOnAnimation(this);
             loadIcon();
+        }
+
+        void markUpd() {
+            act.getSharedPreferences(PREF, 0).edit().putLong("upd_last", System.currentTimeMillis()).apply();
+        }
+
+        /** Update arrived while the welcome page is open: flip to the update page. */
+        void swap(Upd nu) {
+            if (!alive || closing || flipT0 != 0L || u != null || nu == null) return;
+            pending = nu;
+            swapped = false;
+            updShown = true;
+            flipT0 = AnimationUtils.currentAnimationTimeMillis();
+            markUpd();
+        }
+
+        void swapContent() {
+            u = pending;
+            pending = null;
+            st.clearP();
+            buildChildren();
+            ct0 = AnimationUtils.currentAnimationTimeMillis();
+            ready = false;
+            clicks = 0;
+            btnDown = false;
         }
 
         void loadIcon() {
@@ -1475,6 +1916,7 @@ public class t {
                         mh.post(new Runnable() {
                             public void run() {
                                 try {
+                                    iconBmp = b;
                                     if (alive && st != null && st.lg != null) st.lg.setIcon(b);
                                 } catch (Throwable e) {
                                 }
@@ -1498,6 +1940,7 @@ public class t {
         void frame() {
             long now = AnimationUtils.currentAnimationTimeMillis();
             float el = now - t0;
+            float cel = now - ct0;
             tiltX += (tgX - tiltX) * 0.14f;
             tiltY += (tgY - tiltY) * 0.14f;
             float rx = tiltX + sn(now / 1700.0) * 3f;
@@ -1521,6 +1964,23 @@ public class t {
                 sc = 0.35f + 0.65f * b;
                 al = Math.min(1f, p * 3f);
             }
+            if (flipT0 != 0L && !closing) {
+                float p = (now - flipT0) / 1100f;
+                if (p >= 1f) {
+                    flipT0 = 0L;
+                } else if (p < 0.5f) {
+                    float q = p * 2f;
+                    orY += 90f * q * q;
+                } else {
+                    if (!swapped) {
+                        swapped = true;
+                        swapContent();
+                        cel = 0f;
+                    }
+                    float q = (p - 0.5f) * 2f;
+                    orY += -90f * (1f - back(q));
+                }
+            }
             st.setRotationX(rx);
             st.setRotationY(ry + orY);
             st.setScaleX(sc);
@@ -1532,7 +1992,7 @@ public class t {
                 P p = st.ps.get(i);
                 if (p instanceof FxV) continue;
                 if (!p.settled) {
-                    float q = (el - (260f + i * 70f)) / 450f;
+                    float q = (cel - (200f + i * 60f)) / 450f;
                     if (q <= 0f) {
                         p.setAlpha(0f);
                     } else if (q >= 1f) {
@@ -1552,7 +2012,7 @@ public class t {
                 p.setTranslationX((-ry * dp * 3f + sn(now / 1100.0 + i) * 2f * dp) * s);
                 p.setTranslationY((rx * dp * 3f + cs(now / 1300.0 + i) * 2.5f * dp) * s);
             }
-            if (!ready && el > 1800f) ready = true;
+            if (!ready && (now - ct0) > 1900L && flipT0 == 0L) ready = true;
             if (ready && !closing && now - lastChk >= 700L) {
                 lastChk = now;
                 chk();
@@ -1561,12 +2021,12 @@ public class t {
 
         // ---------- touch ----------
         boolean inBtn(float x, float y, float slack) {
-            return x >= 230 - slack && x <= 670 + slack && y >= 860 - slack && y <= 960 + slack;
+            return x >= 213 - slack && x <= 688 + slack && y >= 886 - slack && y <= 973 + slack;
         }
 
         boolean inLogo(float x, float y) {
-            float ddx = x - 250, ddy = y - 352;
-            return ddx * ddx + ddy * ddy <= 135f * 135f;
+            float ddx = x - 237, ddy = y - 393;
+            return ddx * ddx + ddy * ddy <= 100f * 100f;
         }
 
         void setTilt(float x, float y) {
@@ -1579,7 +2039,7 @@ public class t {
         }
 
         void touch(MotionEvent ev) {
-            if (!alive || closing || st == null) return;
+            if (!alive || closing || st == null || st.fx == null || st.bv == null) return;
             long now = AnimationUtils.currentAnimationTimeMillis();
             float s = st.s;
             int ac = ev.getActionMasked();
@@ -1634,6 +2094,7 @@ public class t {
         }
 
         void onJoin() {
+            if (flipT0 != 0L) return;
             clicks++;
             String url = (u != null && u.url != null && u.url.length() > 0) ? u.url : LINK;
             link(act, url);
@@ -1653,12 +2114,13 @@ public class t {
             } catch (Throwable e) {
             }
             if (cur == dlg) cur = null;
+            if (curCtl == this) curCtl = null;
         }
 
         // ---------- security ----------
         boolean safe() {
             try {
-                if (!alive || closing || !ready) return false;
+                if (!alive || closing || !ready || flipT0 != 0L) return false;
                 if (dead(act)) return false;
                 if (root == null || !root.hasWindowFocus()) return false;
                 Runtime rt = Runtime.getRuntime();
