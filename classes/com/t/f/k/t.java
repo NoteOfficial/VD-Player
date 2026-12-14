@@ -758,7 +758,7 @@ public class t {
         final Paint pSide = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint pCarbon = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint pOver = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint pWeb = line(0xFFFF2A3A, 2f);
+        final Paint pWeb = line(0xFFFF6A7A, 2.1f);
         final Paint pWebC = line(0xFFFF2A3A, 1.5f);
         final Paint pInD = line(0xFF000000, 4f);
         final Paint pInL = line(0xFFFF3A4A, 2.4f);
@@ -814,7 +814,7 @@ public class t {
             pPanel.setShader(new LinearGradient(0, 552, 0, 849, 0xAA000000, 0x77100004, Shader.TileMode.CLAMP));
             pBev.setShader(new LinearGradient(75, 74, 825, 1121, new int[]{0xFFFFB0B8, 0xFFFF3A4A, 0xFF6A0612, 0xFF2A0004},
                     new float[]{0f, 0.3f, 0.7f, 1f}, Shader.TileMode.CLAMP));
-            pBand.setShader(new LinearGradient(0, 0, 260, 0, new int[]{0x00FFFFFF, 0x30FFFFFF, 0x00FFFFFF},
+            pBand.setShader(new LinearGradient(0, 0, 260, 0, new int[]{0x00FFFFFF, 0x14FFFFFF, 0x00FFFFFF},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             band.moveTo(0, 1076);
             band.lineTo(90, 1076);
@@ -834,17 +834,17 @@ public class t {
             spike.lineTo(32, 32);
             spike.lineTo(14, 14);
             spike.close();
-            web(webs, 100, 100, 240, 240, 0, 90, 6, 5);
-            web(webs, 800, 150, 240, 240, 90, 180, 6, 5);
-            web(webs, 100, 1096, 250, 250, 270, 360, 6, 5);
-            web(webs, 800, 1096, 250, 250, 180, 270, 6, 5);
+            web(webs, 100, 100, 250, 250, 0, 90, 7, 6);
+            web(webs, 800, 150, 250, 250, 90, 180, 7, 6);
+            web(webs, 100, 1096, 260, 260, 270, 360, 7, 6);
+            web(webs, 800, 1096, 260, 260, 180, 270, 7, 6);
             web(webC, 450, 610, 340, 480, 0, 360, 14, 7);
         }
 
         void claw(Canvas cn, float x, float y, float sx, float sy) {
             cn.save();
             cn.translate(x, y);
-            cn.scale(sx, sy);
+            cn.scale(sx * 1.25f, sy * 1.25f);
             cn.drawPath(spike, pSp);
             cn.drawPath(spike, pSpR);
             cn.restore();
@@ -867,7 +867,7 @@ public class t {
             cn.drawPath(card, pOver);
             pWebC.setAlpha(46);
             cn.drawPath(webC, pWebC);
-            pWeb.setAlpha(150 + (int) (60 * sn(now / 900.0)));
+            pWeb.setAlpha(175 + (int) (60 * sn(now / 900.0)));
             cn.drawPath(webs, pWeb);
             // inner frame : engraved (dark line + light line shifted)
             pInD.setAlpha(190);
@@ -896,8 +896,8 @@ public class t {
             cn.restore();
 
             // border: glow + metal bevel + travelling light
-            pG1.setAlpha(18);
-            pG2.setAlpha(34);
+            pG1.setAlpha(30);
+            pG2.setAlpha(54);
             cn.drawPath(card, pG1);
             cn.drawPath(card, pG2);
             cn.drawPath(card, pB1);
@@ -924,7 +924,7 @@ public class t {
         }
     }
 
-    // ---------------- Spiders that walk all over the dialog ----------------
+    // ---------------- Spiders that walk all over the dialog (never over the text) ----------------
     static final class WalkV extends P {
         static final int N = 8;
         final float[] x = new float[N], y = new float[N], hd = new float[N], tx = new float[N], ty = new float[N];
@@ -932,25 +932,38 @@ public class t {
         final long[] pauseUntil = new long[N], nextPick = new long[N];
         final Random r = new Random();
         long last;
-        final Paint pBody = fill(0xFF0E0508);
+        final Paint pBody = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint pRim = line(0xFFFF3040, 1.6f);
         final Paint pHi = fill(0xFFFFFFFF);
         final Paint pMark = fill(0xFFFF2A3A);
-        final Paint pLegO = line(0xFF0A0306, 5f);
-        final Paint pLeg = line(0xFFFF3040, 2.2f);
+        final Paint pLegO = line(0xFF0A0306, 7.5f);
+        final Paint pLeg = line(0xFFE02838, 3.6f);
+        final Paint pLegH = line(0x66FFFFFF, 1.2f);
         final Paint pSh = fill(0xFF000000);
 
         WalkV(Context cx) {
             super(cx, 0, 0, DW, DH, 0.15f);
+            pBody.setShader(new RadialGradient(-4, -5, 18, 0xFF6A1822, 0xFF0A0205, Shader.TileMode.CLAMP));
             for (int i = 0; i < N; i++) {
-                x[i] = rr(130, 770);
-                y[i] = rr(200, 1080);
+                pick(i, 0L);
+                x[i] = tx[i];
+                y[i] = ty[i];
+                pick(i, 0L);
                 hd[i] = rr(0, 6.28f);
-                sc[i] = rr(0.62f, 0.95f);
+                sc[i] = rr(0.7f, 1.0f);
                 sp[i] = rr(45, 85);
                 ph[i] = rr(0, 6f);
-                tx[i] = x[i];
-                ty[i] = y[i];
             }
+        }
+
+        static boolean inside(float px, float py) {
+            if (px > 140 && px < 760 && py > 540 && py < 860) return true;
+            if (px > 335 && px < 660 && py > 330 && py < 490) return true;
+            float ddx = px - 237, ddy = py - 393;
+            if (ddx * ddx + ddy * ddy < 112f * 112f) return true;
+            if (px > 195 && px < 706 && py > 872 && py < 1000) return true;
+            if (px > 310 && px < 590 && py > 1022 && py < 1090) return true;
+            return false;
         }
 
         float rr(float a, float b) {
@@ -958,8 +971,14 @@ public class t {
         }
 
         void pick(int i, long now) {
-            tx[i] = rr(120, 780);
-            ty[i] = rr(190, 1095);
+            float px = 450, py = 150;
+            for (int k = 0; k < 40; k++) {
+                px = rr(115, 785);
+                py = rr(150, 1100);
+                if (!inside(px, py)) break;
+            }
+            tx[i] = px;
+            ty[i] = py;
             nextPick[i] = now + (long) rr(2500, 6000);
         }
 
@@ -983,8 +1002,15 @@ public class t {
                         hd[i] += cl(da, -mt, mt);
                         float v = sp[i] * (Math.abs(da) > 1.2f ? 0.3f : 1f);
                         float step = v * dt / 1000f;
-                        x[i] += cs(hd[i]) * step;
-                        y[i] += sn(hd[i]) * step;
+                        float nx = x[i] + cs(hd[i]) * (step + 20f);
+                        float ny = y[i] + sn(hd[i]) * (step + 20f);
+                        if (!inside(x[i], y[i]) && inside(nx, ny)) {
+                            pick(i, now);
+                            hd[i] += 0.3f;
+                        } else {
+                            x[i] += cs(hd[i]) * step;
+                            y[i] += sn(hd[i]) * step;
+                        }
                         ph[i] += step * 0.022f;
                         moving = true;
                     }
@@ -998,8 +1024,8 @@ public class t {
             cn.translate(px, py);
             cn.rotate((float) Math.toDegrees(h));
             cn.scale(s, s);
-            pSh.setAlpha(60);
-            cn.drawCircle(3, 6, 15, pSh);
+            pSh.setAlpha(70);
+            cn.drawCircle(4, 7, 16, pSh);
             for (int sd = -1; sd <= 1; sd += 2) {
                 for (int i = 0; i < 4; i++) {
                     float th = (float) Math.toRadians(32 + i * 38);
@@ -1015,40 +1041,56 @@ public class t {
                     cn.drawLine(jx, jy, fx, fy, pLegO);
                     cn.drawLine(bx, sd * 5, jx, jy, pLeg);
                     cn.drawLine(jx, jy, fx, fy, pLeg);
+                    cn.drawLine(bx, sd * 5 - 1f, jx, jy - 1f, pLegH);
+                    cn.drawCircle(jx, jy, 2.6f, pMark);
                 }
             }
-            cn.drawCircle(-8, 0, 12, pBody);
-            cn.drawCircle(8, 0, 8, pBody);
+            cn.drawCircle(-8, 0, 12.5f, pBody);
+            cn.drawCircle(-8, 0, 12.5f, pRim);
+            cn.drawCircle(8, 0, 8.5f, pBody);
+            cn.drawCircle(8, 0, 8.5f, pRim);
             cn.drawCircle(-8, 0, 4, pMark);
-            pHi.setAlpha(110);
-            cn.drawCircle(-11, -5, 4, pHi);
-            cn.drawCircle(12, -3, 1.6f, pMark);
-            cn.drawCircle(12, 3, 1.6f, pMark);
+            pHi.setAlpha(120);
+            cn.drawCircle(-12, -6, 4.2f, pHi);
+            cn.drawCircle(6, -4, 2.4f, pHi);
+            cn.drawCircle(12, -3, 1.8f, pMark);
+            cn.drawCircle(12, 3, 1.8f, pMark);
             cn.restore();
         }
     }
 
-    // ---------------- Original web-hero (not a licensed character) ----------------
+    // ---------------- Original chibi web-hero (not a licensed character) ----------------
     static final class HeroV extends P {
         final float bx, by, hs, fl, ax, ay, idleRot;
         final long off;
         final boolean spin;
         final Paint pL = line(0xFF000000, 12f);
-        final Paint pFill = fill(0xFFC8101E);
+        final Paint pHeadG = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint pBlack = fill(0xFF0A0306);
         final Paint pDk = fill(0xFF14141C);
-        final Paint pEye = fill(0xFFB8F4FF);
-        final Paint pEyeO = line(0xFF000000, 1.6f);
+        final Paint pRed = fill(0xFFD01428);
+        final Paint pEye = fill(0xFFE4FDFF);
+        final Paint pEyeO = line(0xFF000000, 2.6f);
+        final Paint pPupil = fill(0xFF0A2A35);
+        final Paint pWhite = fill(0xFFFFFFFF);
         final Paint pWebL = line(0xFFFFFFFF, 2.4f);
         final Paint pWebG = line(0xFFFF8A94, 8f);
         final Paint pThin = line(0xFF12040A, 1.4f);
+        final Paint pHeadW = line(0x883A0008, 1.3f);
         final Paint pHexO = line(0xFFFF8A94, 1.6f);
         final Paint pTorso = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint pShd = fill(0xFF000000);
         final Path torso = new Path();
+        final Path sideL = new Path();
+        final Path sideR = new Path();
         final Path eyeL = new Path();
         final Path eyeR = new Path();
+        final Path finL = new Path();
+        final Path finR = new Path();
+        final Path headWeb = new Path();
         final Path wp = new Path();
         final Path hx = hex(6.5f);
+        final RectF rg = new RectF();
 
         HeroV(Context cx, float x, float y, float s, float f, float anx, float any, float irot, long o, boolean sp) {
             super(cx, 0, 0, DW, DH, 0.5f);
@@ -1066,29 +1108,77 @@ public class t {
             torso.lineTo(10, 2);
             torso.lineTo(-10, 2);
             torso.close();
+            sideL.moveTo(-15, -38);
+            sideL.lineTo(-9, -36);
+            sideL.lineTo(-6, 2);
+            sideL.lineTo(-10, 2);
+            sideL.close();
+            sideR.moveTo(15, -38);
+            sideR.lineTo(9, -36);
+            sideR.lineTo(6, 2);
+            sideR.lineTo(10, 2);
+            sideR.close();
             pTorso.setShader(new LinearGradient(-15, -38, 15, 2, 0xFFFF4A58, 0xFF8A0612, Shader.TileMode.CLAMP));
-            eyeL.moveTo(-11, -58);
-            eyeL.lineTo(-2, -55);
-            eyeL.lineTo(-5, -50);
-            eyeL.lineTo(-10, -53);
+            pHeadG.setShader(new RadialGradient(-7, -70, 32, 0xFFFF5A68, 0xFF7A0812, Shader.TileMode.CLAMP));
+            eyeL.moveTo(-18, -69);
+            eyeL.lineTo(-4, -63);
+            eyeL.lineTo(-7, -53);
+            eyeL.lineTo(-18, -59);
             eyeL.close();
-            eyeR.moveTo(11, -58);
-            eyeR.lineTo(2, -55);
-            eyeR.lineTo(5, -50);
-            eyeR.lineTo(10, -53);
+            eyeR.moveTo(18, -69);
+            eyeR.lineTo(4, -63);
+            eyeR.lineTo(7, -53);
+            eyeR.lineTo(18, -59);
             eyeR.close();
+            finL.moveTo(-17, -72);
+            finL.lineTo(-29, -86);
+            finL.lineTo(-20, -58);
+            finL.close();
+            finR.moveTo(17, -72);
+            finR.lineTo(29, -86);
+            finR.lineTo(20, -58);
+            finR.close();
+            for (int i = 0; i < 7; i++) {
+                double a = Math.toRadians(-160 + i * 22);
+                headWeb.moveTo(0, -62);
+                headWeb.lineTo((float) Math.cos(a) * 20f, -62 + (float) Math.sin(a) * 20f);
+            }
+            headWeb.moveTo(-16, -74);
+            headWeb.quadTo(0, -68, 16, -74);
+            headWeb.moveTo(-19, -66);
+            headWeb.quadTo(0, -58, 19, -66);
         }
 
         void limb(Canvas cn, float x0, float y0, float x1, float y1, int col, float w) {
             pL.setColor(0xFF0A0306);
-            pL.setStrokeWidth(w + 4f);
+            pL.setStrokeWidth(w + 4.5f);
             cn.drawLine(x0, y0, x1, y1, pL);
             pL.setColor(col);
             pL.setStrokeWidth(w);
             cn.drawLine(x0, y0, x1, y1, pL);
-            pL.setColor(0x55FFFFFF);
+            pL.setColor(0x66FFFFFF);
             pL.setStrokeWidth(w * 0.26f);
             cn.drawLine(x0 - w * 0.2f, y0 - w * 0.2f, x1 - w * 0.2f, y1 - w * 0.2f, pL);
+        }
+
+        void stripe(Canvas cn, float x0, float y0, float x1, float y1) {
+            pL.setColor(0xFFD01428);
+            pL.setStrokeWidth(2.6f);
+            cn.drawLine(x0 + 3.5f, y0, x1 + 3.5f, y1, pL);
+        }
+
+        void glove(Canvas cn, float x, float y) {
+            cn.drawCircle(x, y, 9f, pBlack);
+            cn.drawCircle(x, y, 7.4f, pDk);
+            cn.drawCircle(x - 2.2f, y - 2.4f, 2.4f, pWhite);
+            cn.drawLine(x - 2, y + 1, x + 4, y + 5, pThin);
+        }
+
+        void boot(Canvas cn, float x, float y) {
+            cn.drawCircle(x, y, 10f, pBlack);
+            cn.drawCircle(x, y, 8.4f, pDk);
+            cn.drawCircle(x, y - 6f, 4f, pRed);
+            cn.drawCircle(x - 2.4f, y + 1f, 2.2f, pWhite);
         }
 
         void d(Canvas cn, long now) {
@@ -1118,7 +1208,7 @@ public class t {
             }
             float bob = sn(now / 320.0) * 2f;
 
-            float sxw = bx + 14f * hs * fl, syw = by - 36f * hs;
+            float sxw = bx + 15f * hs * fl, syw = by - 38f * hs;
             float ldx = (ax - sxw) / (hs * fl), ldy = (ay - syw) / hs;
             float aimT = (float) Math.toDegrees(Math.atan2(ldx, ldy));
             if (aimT < 0f) aimT += 360f;
@@ -1127,67 +1217,82 @@ public class t {
             float fR = lerp(140f, aimT, aimK);
             float uL = -100f - aimK * 20f;
             float fL = -140f - aimK * 10f;
-            float thR = 55f + 35f * aimK, shR = -20f - 50f * aimK;
-            float thL = -55f - 35f * aimK, shL = 20f + 50f * aimK;
+            float thR = 58f + 32f * aimK, shR = -24f - 46f * aimK;
+            float thL = -58f - 32f * aimK, shL = 24f + 46f * aimK;
 
-            float shRx = 14f, shRy = -36f + bob, shLx = -14f;
-            float eRx = shRx + sn(Math.toRadians(uR)) * 24f, eRy = shRy + cs(Math.toRadians(uR)) * 24f;
-            float hRx = eRx + sn(Math.toRadians(fR)) * 22f, hRy = eRy + cs(Math.toRadians(fR)) * 22f;
-            float eLx = shLx + sn(Math.toRadians(uL)) * 24f, eLy = shRy + cs(Math.toRadians(uL)) * 24f;
-            float hLx = eLx + sn(Math.toRadians(fL)) * 22f, hLy = eLy + cs(Math.toRadians(fL)) * 22f;
-            float kRx = 7f + sn(Math.toRadians(thR)) * 28f, kRy = 2f + bob + cs(Math.toRadians(thR)) * 28f;
-            float fRx = kRx + sn(Math.toRadians(shR)) * 28f, fRy = kRy + cs(Math.toRadians(shR)) * 28f;
-            float kLx = -7f + sn(Math.toRadians(thL)) * 28f, kLy = 2f + bob + cs(Math.toRadians(thL)) * 28f;
-            float fLx = kLx + sn(Math.toRadians(shL)) * 28f, fLy = kLy + cs(Math.toRadians(shL)) * 28f;
+            float shRy = -38f + bob;
+            float eRx = 15f + sn(Math.toRadians(uR)) * 20f, eRy = shRy + cs(Math.toRadians(uR)) * 20f;
+            float hRx = eRx + sn(Math.toRadians(fR)) * 18f, hRy = eRy + cs(Math.toRadians(fR)) * 18f;
+            float eLx = -15f + sn(Math.toRadians(uL)) * 20f, eLy = shRy + cs(Math.toRadians(uL)) * 20f;
+            float hLx = eLx + sn(Math.toRadians(fL)) * 18f, hLy = eLy + cs(Math.toRadians(fL)) * 18f;
+            float kRx = 8f + sn(Math.toRadians(thR)) * 22f, kRy = 2f + bob + cs(Math.toRadians(thR)) * 22f;
+            float fRx = kRx + sn(Math.toRadians(shR)) * 22f, fRy = kRy + cs(Math.toRadians(shR)) * 22f;
+            float kLx = -8f + sn(Math.toRadians(thL)) * 22f, kLy = 2f + bob + cs(Math.toRadians(thL)) * 22f;
+            float fLx = kLx + sn(Math.toRadians(shL)) * 22f, fLy = kLy + cs(Math.toRadians(shL)) * 22f;
 
-            // ---- body ----
             cn.save();
             cn.translate(bx + offx, by + offy);
             cn.rotate(rot);
             cn.scale(hs * fl, hs);
-            pShd.setAlpha(50);
-            cn.drawCircle(4, 14, 30, pShd);
-            limb(cn, shLx, shRy, eLx, eLy, 0xFFA00C18, 10f);
-            limb(cn, eLx, eLy, hLx, hLy, 0xFFA00C18, 9f);
-            limb(cn, -7, 2 + bob, kLx, kLy, 0xFF22222C, 12f);
-            limb(cn, kLx, kLy, fLx, fLy, 0xFF22222C, 11f);
-            limb(cn, 7, 2 + bob, kRx, kRy, 0xFF2C2C38, 12f);
-            limb(cn, kRx, kRy, fRx, fRy, 0xFF2C2C38, 11f);
-            cn.drawCircle(fLx, fLy, 6.5f, pDk);
-            cn.drawCircle(fRx, fRy, 6.5f, pDk);
+            pShd.setAlpha(55);
+            cn.drawCircle(4, 18, 32, pShd);
+            // back arm
+            limb(cn, -15, shRy, eLx, eLy, 0xFFA00C18, 11f);
+            limb(cn, eLx, eLy, hLx, hLy, 0xFFA00C18, 10f);
+            glove(cn, hLx, hLy);
+            // legs
+            limb(cn, -8, 2 + bob, kLx, kLy, 0xFF2A2A36, 13f);
+            limb(cn, kLx, kLy, fLx, fLy, 0xFF2A2A36, 12f);
+            stripe(cn, -8, 2 + bob, kLx, kLy);
+            stripe(cn, kLx, kLy, fLx, fLy);
+            limb(cn, 8, 2 + bob, kRx, kRy, 0xFF343444, 13f);
+            limb(cn, kRx, kRy, fRx, fRy, 0xFF343444, 12f);
+            stripe(cn, 8, 2 + bob, kRx, kRy);
+            stripe(cn, kRx, kRy, fRx, fRy);
+            boot(cn, fLx, fLy);
+            boot(cn, fRx, fRy);
+            // torso
             cn.save();
             cn.translate(0, bob);
+            cn.drawPath(torso, pBlack);
             cn.drawPath(torso, pTorso);
+            cn.drawPath(sideL, pDk);
+            cn.drawPath(sideR, pDk);
             cn.drawLine(0, -30, 0, 0, pThin);
-            cn.drawLine(-12, -30, 12, -30, pThin);
-            cn.drawLine(-9, -18, 9, -18, pThin);
-            cn.drawLine(-5, -38, -9, 0, pThin);
-            cn.drawLine(5, -38, 9, 0, pThin);
+            cn.drawLine(-9, -22, 9, -22, pThin);
+            cn.drawLine(-8, -12, 8, -12, pThin);
             cn.save();
-            cn.translate(0, -24);
+            cn.translate(0, -26);
             cn.drawPath(hx, pDk);
             cn.drawPath(hx, pHexO);
             cn.restore();
-            cn.drawRect(-10, -3, 10, 3, pDk);
+            cn.drawRect(-10.5f, -3, 10.5f, 3, pDk);
             cn.restore();
             // head
             cn.save();
             cn.translate(0, bob);
-            cn.drawCircle(0, -54, 13.5f, pDk);
-            cn.drawCircle(0, -54, 12f, pFill);
-            for (int i = 0; i < 5; i++) {
-                float a = -2.6f + i * 0.5f;
-                cn.drawLine(cs(a) * 3f, -54 + sn(a) * 3f, cs(a) * 12f, -54 + sn(a) * 12f, pThin);
-            }
+            cn.drawPath(finL, pBlack);
+            cn.drawPath(finR, pBlack);
+            cn.drawCircle(0, -62, 22f, pBlack);
+            cn.drawCircle(0, -62, 20.2f, pHeadG);
+            cn.drawPath(headWeb, pHeadW);
             cn.drawPath(eyeL, pEye);
             cn.drawPath(eyeL, pEyeO);
             cn.drawPath(eyeR, pEye);
             cn.drawPath(eyeR, pEyeO);
+            cn.drawCircle(-10.5f, -60.5f, 3.2f, pPupil);
+            cn.drawCircle(10.5f, -60.5f, 3.2f, pPupil);
+            cn.drawCircle(-12.5f, -63f, 1.6f, pWhite);
+            cn.drawCircle(8.5f, -63f, 1.6f, pWhite);
+            pWhite.setAlpha(120);
+            rg.set(-15, -80, 1, -71);
+            cn.drawOval(rg, pWhite);
+            pWhite.setAlpha(255);
             cn.restore();
-            limb(cn, shRx, shRy, eRx, eRy, 0xFFC8101E, 10f);
-            limb(cn, eRx, eRy, hRx, hRy, 0xFFC8101E, 9f);
-            cn.drawCircle(hLx, hLy, 6f, pDk);
-            cn.drawCircle(hRx, hRy, 6f, pDk);
+            // front arm
+            limb(cn, 15, shRy, eRx, eRy, 0xFFD01428, 11f);
+            limb(cn, eRx, eRy, hRx, hRy, 0xFFD01428, 10f);
+            glove(cn, hRx, hRy);
             cn.restore();
 
             // ---- web line ----
@@ -1404,11 +1509,12 @@ public class t {
     static final class SubV extends P {
         final String text;
         final Paint tp, ex;
+        final Paint zp = txt(0xFFFF6070, 14f);
         final Sheen sh;
         final float tw;
 
         SubV(Context cx, String s0) {
-            super(cx, 340, 402, 400, 48, 0.85f);
+            super(cx, 340, 380, 400, 70, 0.85f);
             text = s0;
             tp = txt(0xFFFF2A3A, 27f);
             tp.setLetterSpacing(0.03f);
@@ -1424,6 +1530,12 @@ public class t {
             cn.drawText(text, 357, by, tp);
             float ph = ((now + 1200L) % 3000L) / 3000f;
             sh.draw(cn, text, 357, by, 357 - 90 + (tw + 180) * ph);
+            for (int k = 0; k < 3; k++) {
+                float zt = ((now + k * 600L) % 1800L) / 1800f;
+                zp.setTextSize(13f + k * 4f);
+                zp.setAlpha((int) (220 * (1f - zt)));
+                cn.drawText("z", 357 + tw + 10 + k * 9 + zt * 6f, 422 - zt * 22f - k * 5f, zp);
+            }
         }
     }
 
@@ -1471,6 +1583,8 @@ public class t {
         final Paint pSymD = line(0xAA000000, 3.4f);
         final Paint pSymFD = fill(0xAA000000);
         final Path hx = hex(27f);
+        final Path hx2 = hex(16f);
+        final Paint pBW = line(0x77FFFFFF, 1.2f);
         final Path pl = plane(0.72f);
         final Path chk = new Path();
         final Path dia = new Path();
@@ -1526,6 +1640,10 @@ public class t {
                 cn.restore();
             }
             cn.drawPath(hx, pBadge);
+            cn.drawPath(hx2, pBW);
+            cn.drawLine(0, -27, 0, 27, pBW);
+            cn.drawLine(23.4f, -13.5f, -23.4f, 13.5f, pBW);
+            cn.drawLine(23.4f, 13.5f, -23.4f, -13.5f, pBW);
             cn.drawPath(hx, pBadgeB);
             cn.save();
             cn.translate(1.3f, 1.6f);
@@ -1555,6 +1673,8 @@ public class t {
         final Paint pPl = fill(0xFFFFFFFF);
         final Path body = new Path();
         final Path band = new Path();
+        final Path fans = new Path();
+        final Paint pFan = line(0x88FFFFFF, 1.2f);
         final Path pln = plane(1.25f);
         final RectF rb = new RectF(213, 886, 688, 973);
         final RectF rg = new RectF(228, 891, 673, 931);
@@ -1572,6 +1692,8 @@ public class t {
             tw = tp.measureText(s0);
             sh = new Sheen(tp, 100f);
             body.addRoundRect(rb, 43, 43, Path.Direction.CW);
+            web(fans, 226, 929, 74, 50, -62, 62, 5, 3);
+            web(fans, 675, 929, 74, 50, 118, 242, 5, 3);
             pBody.setShader(new LinearGradient(0, 886, 0, 973, new int[]{0xFFFF5260, 0xFFD0101F, 0xFF8A0612},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             pBord.setStyle(Paint.Style.STROKE);
@@ -1614,6 +1736,7 @@ public class t {
             cn.drawPath(body, pBord);
             cn.save();
             cn.clipPath(body);
+            cn.drawPath(fans, pFan);
             float ph = ((now + 500L) % 2600L) / 2600f;
             cn.translate(180f + 520f * ph - 120f, 0f);
             cn.drawPath(band, pBand);
@@ -1821,7 +1944,7 @@ public class t {
             st.lg = new LogoV(cx);
             st.addP(st.lg);
             if (iconBmp != null) st.lg.setIcon(iconBmp);
-            st.addP(new HeroV(cx, 237, 226, 1.75f, 1f, 400, 112, 0f, 0L, false));
+            st.addP(new HeroV(cx, 237, 239, 1.75f, 1f, 400, 112, 0f, 0L, false));
             st.addP(new HeroV(cx, 738, 372, 1.6f, -1f, 520, 138, -14f, 3500L, true));
             st.addP(new TitleV(cx, title, accent));
             st.addP(new SubV(cx, sub));
