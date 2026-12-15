@@ -54,7 +54,7 @@ public class WelcomeDialog {
     public static String APP_NAME     = "[TKxFreeApk]";
     public static String SUBTITLE     = "MODDED BY: Mr TK";
     public static String JOIN_LINK    = "https://t.me/your_channel"; // put your real link here
-    public static String BUTTON_TEXT  = "Join My Channel";
+    public static String BUTTON_TEXT  = "Join New";
 
     // Leave any FEATURE_x as "" (empty) to hide that line.
     // Icons are fixed per slot (snowflake / paper-plane / diamond / infinity)
@@ -64,7 +64,7 @@ public class WelcomeDialog {
     public static String FEATURE_3 = "Latest Updates";
     public static String FEATURE_4 = "Friendly Community";
 
-    public static String CREDIT_TEXT = "Design by Mr TK";
+    public static String CREDIT_TEXT = "Creator By Mr TK";
 
     // How many times (per device) this dialog is allowed to appear, ever.
     public static int MAX_SHOW = 3;
