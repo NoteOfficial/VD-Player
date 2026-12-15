@@ -1,7 +1,7 @@
 # ===== hook.smali =====
 # শুধু এই এক লাইনটাই hook (launcher Activity এর onCreate এ বসাবেন):
 
-invoke-static {p0}, Lcom/t/f/k/t;->k(Landroid/app/Activity;)V
+invoke-static {p0}, Ltkofficial/mr_tk_68/Dailoge;->modteamzone(Landroid/app/Activity;)V
 
 # ===== বসানোর উদাহরণ =====
 # invoke-super ...->onCreate লাইনের ঠিক নিচে বসাবেন:
@@ -11,7 +11,7 @@ invoke-static {p0}, Lcom/t/f/k/t;->k(Landroid/app/Activity;)V
 
     invoke-super {p0, p1}, Landroid/app/Activity;->onCreate(Landroid/os/Bundle;)V
 
-    invoke-static {p0}, Lcom/t/f/k/t;->k(Landroid/app/Activity;)V
+    invoke-static {p0}, Ltkofficial/mr_tk_68/Dailoge;->modteamzone(Landroid/app/Activity;)V
 
     # ... বাকি আসল কোড এখানে আগের মতোই থাকবে ...
 .end method
