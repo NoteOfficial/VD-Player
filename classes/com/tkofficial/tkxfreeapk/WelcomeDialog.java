@@ -51,16 +51,18 @@ import java.util.Random;
 public class WelcomeDialog {
 
     // ===================== CUSTOMIZE SECTION =====================
-    public static String APP_NAME     = "TKxFreeApk";
-    public static String SUBTITLE     = "by Mr TK";
+    public static String APP_NAME     = "[TKxFreeApk]";
+    public static String SUBTITLE     = "MODDED BY: Mr TK";
     public static String JOIN_LINK    = "https://t.me/your_channel"; // put your real link here
     public static String BUTTON_TEXT  = "Join My Channel";
 
     // Leave any FEATURE_x as "" (empty) to hide that line.
+    // Icons are fixed per slot (snowflake / paper-plane / diamond / infinity)
+    // to match the reference layout - only the text is customizable here.
     public static String FEATURE_1 = "Fast & Lightweight";
-    public static String FEATURE_2 = "Join Our Community";
-    public static String FEATURE_3 = "Regular Updates";
-    public static String FEATURE_4 = "";
+    public static String FEATURE_2 = "Join Our Telegram";
+    public static String FEATURE_3 = "Latest Updates";
+    public static String FEATURE_4 = "Friendly Community";
 
     public static String CREDIT_TEXT = "Design by Mr TK";
 
@@ -169,7 +171,15 @@ public class WelcomeDialog {
         private final float logoCx = 450, logoCy = 220, logoR = 110;
 
         private final RectF buttonRect = new RectF(150, 880, 750, 985);
-        private final RectF featureIconSize = new RectF();
+
+        // ---- reference-image decoration: moon, stars, snow caps, penguin ----
+        private final float moonCx = 190, moonCy = 190, moonR = 56;
+        private final float[][] starPositions = new float[][]{
+                {330, 160, 16f}, {420, 120, 11f}, {560, 150, 13f},
+                {660, 210, 10f}, {770, 170, 15f}, {250, 260, 9f},
+                {600, 95, 9f}, {700, 300, 11f}
+        };
+        private final float penguinCx = 745, penguinCy = 650;
 
         private final Dialog hostDialog;
         private final Activity activity;
@@ -185,6 +195,18 @@ public class WelcomeDialog {
         private Paint pButtonFill, pButtonGlow, pButtonText, pButtonSheen;
         private Paint pCredit;
         private Paint pSnow;
+        private Paint pMoon, pStar;
+        private Paint pSnowCap, pIcicle;
+        private Paint pPenguinBody, pPenguinBelly, pPenguinHat, pPenguinHatPom,
+                pPenguinScarf, pPenguinScarfStripe, pPenguinBeak, pPenguinCheek,
+                pPenguinEye, pPenguinWing, pPenguinFoot;
+
+        private final Path moonPath = new Path();
+        private final Path snowCapTopPath = new Path();
+        private final Path snowCapButtonPath = new Path();
+        private final Path icicleTopPath = new Path();
+        private final Path penguinBeakPath = new Path();
+        private final Path penguinHatPath = new Path();
 
         private Shader sheenShader;
         private Matrix sheenMatrix = new Matrix();
@@ -398,6 +420,129 @@ public class WelcomeDialog {
             starPath.lineTo(-14, 0);
             starPath.lineTo(-4, -4);
             starPath.close();
+
+            initReferenceDecor();
+        }
+
+        /**
+         * Builds the moon / stars / snow-cap / penguin paints and the moon's
+         * crescent Path, all ONCE here - never recomputed inside onDraw.
+         */
+        private void initReferenceDecor() {
+            pMoon = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pMoon.setColor(Color.rgb(250, 222, 150));
+
+            pStar = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pStar.setColor(Color.argb(230, 255, 255, 255));
+
+            pSnowCap = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pSnowCap.setShader(new LinearGradient(
+                    0, 0, 0, 90,
+                    Color.rgb(255, 255, 255), Color.rgb(205, 222, 240),
+                    Shader.TileMode.CLAMP));
+
+            pIcicle = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pIcicle.setShader(new LinearGradient(
+                    0, 0, 0, 60,
+                    Color.argb(235, 235, 245, 255), Color.argb(80, 200, 220, 245),
+                    Shader.TileMode.CLAMP));
+
+            pPenguinBody = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pPenguinBody.setColor(Color.rgb(60, 68, 82));
+            pPenguinBelly = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pPenguinBelly.setColor(Color.rgb(246, 248, 252));
+            pPenguinHat = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pPenguinHat.setColor(Color.rgb(142, 96, 232));
+            pPenguinHatPom = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pPenguinHatPom.setColor(Color.rgb(176, 140, 240));
+            pPenguinScarf = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pPenguinScarf.setColor(Color.rgb(150, 100, 235));
+            pPenguinScarfStripe = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pPenguinScarfStripe.setColor(Color.argb(160, 255, 255, 255));
+            pPenguinBeak = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pPenguinBeak.setColor(Color.rgb(240, 160, 60));
+            pPenguinCheek = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pPenguinCheek.setColor(Color.argb(140, 255, 150, 160));
+            pPenguinEye = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pPenguinEye.setStyle(Paint.Style.STROKE);
+            pPenguinEye.setStrokeWidth(4f);
+            pPenguinEye.setStrokeCap(Paint.Cap.ROUND);
+            pPenguinEye.setColor(Color.rgb(30, 30, 35));
+            pPenguinWing = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pPenguinWing.setColor(Color.rgb(55, 62, 76));
+            pPenguinFoot = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pPenguinFoot.setColor(Color.rgb(240, 160, 60));
+
+            // crescent moon = big disk minus an offset disk (built once, API 19+)
+            Path big = new Path();
+            big.addCircle(moonCx, moonCy, moonR, Path.Direction.CW);
+            Path cut = new Path();
+            cut.addCircle(moonCx + moonR * 0.55f, moonCy - moonR * 0.25f, moonR * 0.92f, Path.Direction.CW);
+            try {
+                big.op(cut, Path.Op.DIFFERENCE);
+            } catch (Throwable ignored) {
+                // extremely old devices without Path.op: fall back to a plain disk
+            }
+            moonPath.set(big);
+
+            // wavy "melting snow" cap that overlaps the top edge of the card
+            buildSnowCapPath(snowCapTopPath, cardRect.left - 10, cardRect.right + 10, cardRect.top, 70f, 6);
+            // smaller snow cap sitting on top of the join button
+            buildSnowCapPath(snowCapButtonPath, buttonRect.left - 6, buttonRect.right + 6, buttonRect.top, 34f, 4);
+            // icicle drips under the top snow cap - built once, never per-frame
+            buildIciclesPath(icicleTopPath, cardRect.left + 30, cardRect.right - 30, cardRect.top + 6, 5, 34f);
+
+            // penguin's beak and hat, in the penguin's own local coordinates
+            // (origin at its head center) - built once, drawn every frame
+            penguinBeakPath.moveTo(-10, -44);
+            penguinBeakPath.lineTo(10, -44);
+            penguinBeakPath.lineTo(0, -30);
+            penguinBeakPath.close();
+
+            penguinHatPath.moveTo(-42, -70);
+            penguinHatPath.quadTo(0, -148, 42, -70);
+            penguinHatPath.quadTo(0, -92, -42, -70);
+            penguinHatPath.close();
+        }
+
+        /** Merges a row of little triangular icicle drips into one reusable Path. */
+        private void buildIciclesPath(Path out, float left, float right, float y, int count, float maxLen) {
+            out.reset();
+            float step = (right - left) / (count - 1);
+            for (int i = 0; i < count; i++) {
+                float x = left + step * i;
+                float len = maxLen * (0.5f + 0.5f * ((i % 2 == 0) ? 1f : 0.6f));
+                Path tri = new Path();
+                tri.moveTo(x - 9, y);
+                tri.lineTo(x + 9, y);
+                tri.lineTo(x, y + len);
+                tri.close();
+                out.addPath(tri);
+            }
+        }
+
+        /**
+         * Builds a wavy snow-cap blob (flat on top, scalloped on the bottom
+         * edge) spanning [left,right] with its lowest point at baselineY,
+         * made of `humps` rounded bumps - used for the top-of-card and
+         * top-of-button "melting snow" decoration in the reference image.
+         */
+        private void buildSnowCapPath(Path out, float left, float right, float baselineY, float depth, int humps) {
+            out.reset();
+            float width = right - left;
+            float step = width / humps;
+            out.moveTo(left, baselineY - depth);
+            out.lineTo(right, baselineY - depth);
+            out.lineTo(right, baselineY);
+            for (int i = humps; i >= 1; i--) {
+                float x1 = left + step * i;
+                float x0 = left + step * (i - 1);
+                float midX = (x0 + x1) / 2f;
+                float bumpDepth = (i % 2 == 0) ? depth * 0.28f : depth * 0.42f;
+                out.quadTo(midX, baselineY + bumpDepth, x0, baselineY);
+            }
+            out.lineTo(left, baselineY);
+            out.close();
         }
 
         @Override
@@ -637,6 +782,11 @@ public class WelcomeDialog {
             innerGlowRect.inset(6f, 6f);
             drawRoundStroke(canvas, innerGlowRect, 42f, pCardInnerGlow);
 
+            // melting snow cap + icicles over the top edge (reference-image look)
+            drawSnowCapTop(canvas);
+            // crescent moon + twinkling stars in the "night sky" area
+            drawMoonAndStars(canvas, elapsed);
+
             // moving diagonal sheen across the card
             canvas.save();
             canvas.clipRect(cardRect);
@@ -685,8 +835,19 @@ public class WelcomeDialog {
             // ---- feature lines (staggered pop-in) ----
             drawFeatures(canvas, entrance);
 
-            // ---- button ----
+            // ---- penguin character, standing beside the feature list ----
+            float penguinEntrance = clampf((entrance - 0.3f) / 0.4f, 0f, 1f);
+            drawPenguin(canvas, elapsed, new OvershootInterpolator(2f).getInterpolation(penguinEntrance));
+
+            // ---- button (with its own little snow cap on top) ----
             drawButton(canvas, elapsed, entrance);
+            float capAlpha = clampf((entrance - 0.65f) / 0.3f, 0f, 1f);
+            if (capAlpha > 0f) {
+                canvas.saveLayerAlpha(buttonRect.left - 40, buttonRect.top - 60,
+                        buttonRect.right + 40, buttonRect.top + 10, (int) (255 * capAlpha));
+                drawSnowCapOverButton(canvas);
+                canvas.restore();
+            }
 
             // ---- credit ----
             float creditAlpha = clampf((entrance - 0.5f) / 0.4f, 0f, 1f);
@@ -707,18 +868,106 @@ public class WelcomeDialog {
 
         private void drawDecor(Canvas canvas, long elapsed) {
             canvas.save();
-            canvas.translate(140, 150);
-            float tw = (float) (0.6f + 0.4f * Math.sin(elapsed / 500.0));
-            canvas.scale(tw, tw);
-            pLogoIcon.setAlpha(220);
-            canvas.drawText("\u2726", 0, 0, pLogoIcon); // sparkle glyph
-            canvas.restore();
-
-            canvas.save();
             canvas.translate(720, 190);
             float tw2 = (float) (0.6f + 0.4f * Math.sin(elapsed / 650.0 + 1.4));
             canvas.scale(tw2, tw2);
             canvas.drawText("\u2744", 0, 0, pLogoIcon); // snowflake glyph
+            canvas.restore();
+        }
+
+        /** Crescent moon + a handful of twinkling stars, like the top of the reference art. */
+        private void drawMoonAndStars(Canvas canvas, long elapsed) {
+            canvas.save();
+            canvas.drawPath(moonPath, pMoon);
+            canvas.restore();
+
+            for (int i = 0; i < starPositions.length; i++) {
+                float sx = starPositions[i][0];
+                float sy = starPositions[i][1];
+                float baseSize = starPositions[i][2];
+                float twinkle = (float) (0.55f + 0.45f * Math.sin(elapsed / 420.0 + i * 1.7));
+
+                canvas.save();
+                canvas.translate(sx, sy);
+                canvas.scale(baseSize / 14f * twinkle, baseSize / 14f * twinkle);
+                pStar.setAlpha((int) (180 + 70 * twinkle));
+                canvas.drawPath(starPath, pStar);
+                canvas.restore();
+            }
+        }
+
+        /** The scalloped "melting snow" cap drawn over the card's top edge. */
+        private void drawSnowCapTop(Canvas canvas) {
+            canvas.drawPath(snowCapTopPath, pSnowCap);
+            canvas.drawPath(icicleTopPath, pIcicle);
+        }
+
+        /** Matching little snow cap sitting on top of the join button. */
+        private void drawSnowCapOverButton(Canvas canvas) {
+            canvas.drawPath(snowCapButtonPath, pSnowCap);
+        }
+
+        /**
+         * Cute chibi penguin in a purple beanie + scarf, matching the
+         * reference image's character. Pure Canvas/Path, no image assets.
+         */
+        private void drawPenguin(Canvas canvas, long elapsed, float entranceOvershoot) {
+            float sway = (float) Math.sin(elapsed / 1400.0) * 3f;
+            float bob = (float) Math.sin(elapsed / 1100.0) * 5f;
+
+            canvas.save();
+            canvas.translate(penguinCx + sway, penguinCy + bob);
+            canvas.scale(entranceOvershoot, entranceOvershoot, 0, 60);
+
+            // wings
+            canvas.save();
+            canvas.rotate(-18f + sway);
+            canvas.drawOval(-96, 10, -58, 90, pPenguinWing);
+            canvas.restore();
+            canvas.save();
+            canvas.rotate(18f - sway);
+            canvas.drawOval(58, 10, 96, 90, pPenguinWing);
+            canvas.restore();
+
+            // feet
+            canvas.drawOval(-34, 118, -6, 136, pPenguinFoot);
+            canvas.drawOval(6, 118, 34, 136, pPenguinFoot);
+
+            // body + belly
+            canvas.drawOval(-66, -10, 66, 130, pPenguinBody);
+            canvas.drawOval(-42, 28, 42, 122, pPenguinBelly);
+
+            // scarf
+            RectF scarf = new RectF(-54, -4, 54, 34);
+            canvas.drawRoundRect(scarf, 18f, 18f, pPenguinScarf);
+            canvas.drawRect(-54, 8, 54, 16, pPenguinScarfStripe);
+            // scarf tail
+            canvas.save();
+            canvas.rotate(14f);
+            canvas.drawRoundRect(new RectF(30, 10, 54, 70), 10f, 10f, pPenguinScarf);
+            canvas.restore();
+
+            // head
+            canvas.drawCircle(0, -48, 50, pPenguinBody);
+            // face (lighter front patch, like the white/light face in the art)
+            canvas.drawOval(-34, -76, 34, -14, pPenguinBelly);
+
+            // cheeks
+            canvas.drawCircle(-24, -40, 9, pPenguinCheek);
+            canvas.drawCircle(24, -40, 9, pPenguinCheek);
+
+            // closed, happy eyes (simple curved arcs)
+            canvas.drawArc(new RectF(-26, -62, -8, -46), 10, 160, false, pPenguinEye);
+            canvas.drawArc(new RectF(8, -62, 26, -46), 10, 160, false, pPenguinEye);
+
+            // beak
+            canvas.drawPath(penguinBeakPath, pPenguinBeak);
+
+            // beanie hat
+            canvas.drawPath(penguinHatPath, pPenguinHat);
+            canvas.drawRoundRect(new RectF(-44, -78, 44, -64), 8f, 8f, pPenguinHat);
+            canvas.drawCircle(0, -148, 11, pPenguinHatPom);
+
             canvas.restore();
         }
 
@@ -746,6 +995,9 @@ public class WelcomeDialog {
             canvas.restore();
         }
 
+        // one glyph per feature slot, matching the reference image's icon row
+        private static final String[] FEATURE_ICONS = {"\u2744", "\u2708", "\u25C6", "\u221E"};
+
         private void drawFeatures(Canvas canvas, float entrance) {
             String[] features = new String[]{FEATURE_1, FEATURE_2, FEATURE_3, FEATURE_4};
             float y = 560f;
@@ -762,9 +1014,9 @@ public class WelcomeDialog {
                 canvas.translate(slide, 0);
                 pFeatureIcon.setAlpha(alpha);
                 pFeatureText.setAlpha(alpha);
-                canvas.drawText("\u2744", 140f, y, pFeatureIcon);
+                canvas.drawText(FEATURE_ICONS[i % FEATURE_ICONS.length], 140f, y, pFeatureIcon);
 
-                float lineFit = fitScale(pFeatureText, features[i], cardRect.width() - 260);
+                float lineFit = fitScale(pFeatureText, features[i], cardRect.width() - 340);
                 canvas.save();
                 canvas.scale(lineFit, lineFit, 200f, y);
                 canvas.drawText(features[i], 200f, y, pFeatureText);
