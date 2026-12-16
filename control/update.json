@@ -1,19 +1,15 @@
 {
   "enabled": true,
-  "latest_version_code": 2,
-  "latest_version": "1.1",
-  "min_version_code": 0,
+  "latest_version_code": 5,
+  "latest_version": "2.4.0",
   "force": false,
   "title": "Update Available",
-  "message": "A new version is ready. Please update now.",
-  "changelog": [
-    "New premium features added",
-    "Bug fixes and speed boost",
-    "Join Telegram for the latest apps"
-  ],
   "button_text": "UPDATE NOW",
-  "update_url": "https://t.me/your_channel",
-  "show_every_hours": 12,
-  "maintenance": false,
-  "maintenance_message": "App is under maintenance. Please wait."
+  "update_url": "https://t.me/MrTkOfficial",
+  "changelog": [
+    "New premium features unlocked",
+    "Faster and smoother performance",
+    "Several bugs fixed",
+    "Improved stability"
+  ]
 }

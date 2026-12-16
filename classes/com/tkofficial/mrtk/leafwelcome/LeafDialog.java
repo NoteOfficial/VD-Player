@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
@@ -42,7 +43,14 @@ import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Random;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * TK OFFICIAL - Green Leaf Glass Welcome Dialog (offline, single file, Canvas only)
@@ -61,7 +69,13 @@ public class LeafDialog {
     public static String FEATURE_4 = "More + Lifetime";
     public static int MAX_SHOW = 3;
     public static int JOIN_CLICKS_TO_CLOSE = 2;
+    public static String CONTROL_URL = ""; // আপডেট JSON এর লিংক (Pastebin raw ইত্যাদি); ফাঁকা রাখলে আপডেট চেক হবে না
+    public static int SHOW_EVERY_HOURS = 12; // ইচ্ছামূলক আপডেট Skip করলে আবার কতক্ষণ পর দেখাবে
     // =============================================================
+
+    private static final String U_TITLE_DEF = "Update Available";
+    private static final String U_BTN_DEF = "UPDATE NOW";
+    private static final String U_SKIP_DEF = "Remind Me Later";
 
     // ক্রেডিট (XOR করা সংখ্যা + hash) - বদলাবেন না
     private static final int[] CD = {25, 21, 17, 224, 250, 244, 218, 149, 128, 182, 252, 164, 132, 35, 68, 86};
@@ -88,6 +102,8 @@ public class LeafDialog {
     static final Path LEAF = new Path();
     static final Path VEIN = new Path();
     static final Path STAR = new Path();
+    static final Path DL_ARROW = new Path();
+    static final Path DL_TRAY = new Path();
 
     static {
         SHIELD.moveTo(0f, -1f);
@@ -141,6 +157,153 @@ public class LeafDialog {
         STAR.quadTo(-0.12f, 0.12f, -1f, 0f);
         STAR.quadTo(-0.12f, -0.12f, 0f, -1f);
         STAR.close();
+        DL_ARROW.moveTo(0f, -0.72f);
+        DL_ARROW.lineTo(0f, 0.3f);
+        DL_ARROW.moveTo(-0.42f, -0.1f);
+        DL_ARROW.lineTo(0f, 0.32f);
+        DL_ARROW.lineTo(0.42f, -0.1f);
+        DL_TRAY.moveTo(-0.62f, 0.62f);
+        DL_TRAY.lineTo(0.62f, 0.62f);
+    }
+
+    // ===================== আপডেট ডেটা ও সিদ্ধান্ত =====================
+    static final int MODE_NONE = 0;
+    static final int MODE_WELCOME = 1;
+    static final int MODE_UPDATE = 2;
+
+    static class Upd {
+        boolean enabled = true;
+        long code = 0L;
+        String verName = "";
+        boolean force = false;
+        String title = U_TITLE_DEF;
+        String btn = U_BTN_DEF;
+        String url = "";
+        String[] log = new String[0];
+    }
+
+    static class Decision {
+        int mode;
+        Upd data;
+
+        Decision(int m, Upd d) {
+            mode = m;
+            data = d;
+        }
+    }
+
+    static String nz(String s, String d) {
+        return (s == null || s.length() == 0) ? d : s;
+    }
+
+    static Upd parseUpd(String raw) {
+        try {
+            JSONObject o = new JSONObject(raw);
+            Upd u = new Upd();
+            u.enabled = o.optBoolean("enabled", true);
+            u.code = o.optLong("latest_version_code", 0L);
+            u.verName = o.optString("latest_version", "");
+            u.force = o.optBoolean("force", false);
+            u.title = nz(o.optString("title", U_TITLE_DEF), U_TITLE_DEF);
+            u.btn = nz(o.optString("button_text", U_BTN_DEF), U_BTN_DEF);
+            u.url = o.optString("update_url", "");
+            JSONArray arr = o.optJSONArray("changelog");
+            if (arr != null) {
+                int n = Math.min(4, arr.length());
+                String[] lg = new String[n];
+                for (int i = 0; i < n; i++) lg[i] = String.valueOf(arr.optString(i, ""));
+                u.log = lg;
+            }
+            return u;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    static Upd cachedUpd(SharedPreferences sp) {
+        try {
+            String raw = sp.getString("upd_cache", null);
+            if (raw == null) return null;
+            return parseUpd(raw);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    static Upd fetchUpd(SharedPreferences sp) {
+        if (CONTROL_URL == null || CONTROL_URL.trim().length() == 0) return null;
+        String raw = null;
+        HttpURLConnection con = null;
+        try {
+            URL u = new URL(CONTROL_URL);
+            if (!"https".equalsIgnoreCase(u.getProtocol())) return cachedUpd(sp);
+            con = (HttpURLConnection) u.openConnection();
+            con.setConnectTimeout(8000);
+            con.setReadTimeout(8000);
+            con.setRequestMethod("GET");
+            int code = con.getResponseCode();
+            if (code >= 200 && code < 300) {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                InputStream in = con.getInputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                raw = new String(bo.toByteArray(), "UTF-8");
+            }
+        } catch (Throwable t) {
+            raw = null;
+        } finally {
+            if (con != null) {
+                try {
+                    con.disconnect();
+                } catch (Throwable t) {
+                }
+            }
+        }
+        if (raw == null) return cachedUpd(sp);
+        try {
+            sp.edit().putString("upd_cache", raw).apply();
+        } catch (Throwable t) {
+        }
+        return parseUpd(raw);
+    }
+
+    static long versionCode(Context c) {
+        try {
+            PackageInfo pi = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+            if (Build.VERSION.SDK_INT >= 28) return pi.getLongVersionCode();
+            return pi.versionCode;
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    static String versionName(Context c) {
+        try {
+            PackageInfo pi = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+            return pi.versionName == null ? "" : pi.versionName;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    static Decision decide(Activity act) {
+        try {
+            SharedPreferences sp = act.getSharedPreferences("leaf_wd", 0);
+            Upd ud = fetchUpd(sp);
+            long cur = versionCode(act);
+            boolean show = ud != null && ud.enabled && ud.code > cur;
+            if (show && !ud.force) {
+                long last = sp.getLong("upd_skip_ts", 0L);
+                long hrs = SHOW_EVERY_HOURS;
+                if (hrs > 0 && (System.currentTimeMillis() - last) < hrs * 3600000L) show = false;
+            }
+            if (show) return new Decision(MODE_UPDATE, ud);
+            if (sp.getInt("n", 0) >= MAX_SHOW) return new Decision(MODE_NONE, null);
+            return new Decision(MODE_WELCOME, null);
+        } catch (Throwable t) {
+            return new Decision(MODE_NONE, null);
+        }
     }
 
     // ===================== প্রবেশ পথ =====================
@@ -148,31 +311,46 @@ public class LeafDialog {
         try {
             if (act == null || sShown) return;
             if (!creditOk()) return;
-            SharedPreferences sp = act.getSharedPreferences("leaf_wd", 0);
-            if (sp.getInt("n", 0) >= MAX_SHOW) return;
             sShown = true;
-            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            new Thread(new Runnable() {
                 @Override
                 public void run() {
+                    final Decision dec = decide(act);
                     try {
-                        show(act);
+                        act.runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        try {
+                                            show(act, dec);
+                                        } catch (Throwable t) {
+                                        }
+                                    }
+                                }, 400L);
+                            }
+                        });
                     } catch (Throwable t) {
                     }
                 }
-            }, 400L);
+            }).start();
         } catch (Throwable t) {
         }
     }
 
-    private static void show(Activity act) {
+    private static void show(Activity act, Decision dec) {
+        if (dec == null || dec.mode == MODE_NONE) return;
         if (act.isFinishing()) return;
         if (Build.VERSION.SDK_INT >= 17 && act.isDestroyed()) return;
         closeNow();
         SharedPreferences sp = act.getSharedPreferences("leaf_wd", 0);
-        sp.edit().putInt("n", sp.getInt("n", 0) + 1).apply();
+        if (dec.mode == MODE_WELCOME) {
+            sp.edit().putInt("n", sp.getInt("n", 0) + 1).apply();
+        }
         T0 = AnimationUtils.currentAnimationTimeMillis();
         final Dialog d = new Dialog(act, android.R.style.Theme_Translucent_NoTitleBar);
-        final Root root = new Root(act, d);
+        final Root root = new Root(act, d, dec);
         d.setContentView(root);
         d.setCancelable(false);
         d.setCanceledOnTouchOutside(false);
@@ -404,13 +582,13 @@ public class LeafDialog {
         final BgView bgv;
         final Stage stage;
 
-        Root(Activity a, Dialog d) {
+        Root(Activity a, Dialog d, Decision dec) {
             super(a);
             dlg = d;
             setClickable(true);
             bgv = new BgView(a);
             addView(bgv, new FrameLayout.LayoutParams(-1, -1));
-            stage = new Stage(a, this);
+            stage = new Stage(a, this, dec);
             addView(stage, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         }
 
@@ -486,16 +664,19 @@ public class LeafDialog {
     static class Stage extends FrameLayout {
         final Activity act;
         final Root root;
+        final Decision dec;
+        final int mode;
         final CardBg bg;
         final LogoView logo;
         final TextLine title;
         final TextLine sub;
         final BarView bar;
+        final VersionPillView pill;
         final FeatureRow[] rows = new FeatureRow[4];
         final ButtonView btn;
+        final SkipView skip;
         final CreditView credit;
         final AView[] kids;
-        static final float[] DEPTH = {1.0f, 0.7f, 0.7f, 0.6f, 0.5f, 0.5f, 0.5f, 0.5f, 0.9f, 0.6f};
         boolean running;
         boolean closing;
         long t0;
@@ -534,29 +715,86 @@ public class LeafDialog {
             }
         };
 
-        Stage(Activity a, Root r) {
+        Stage(Activity a, Root r, Decision d) {
             super(a);
             act = a;
             root = r;
+            dec = d;
+            mode = d.mode;
             setCameraDistance(a.getResources().getDisplayMetrics().density * 9500f);
             setAlpha(0f);
             Context c = a;
             bg = new CardBg(c);
             logo = new LogoView(c, 87f, 151f, 236f, 236f);
-            title = new TextLine(c, 347f, 192f, 500f, 80f, CHANNEL_NAME, 0xFF13233B, TF_BLACK, 54f, 0xFF2ED08A, false);
-            sub = new TextLine(c, 347f, 256f, 500f, 64f, MODDED_BY, 0xFF2FBF86, TF_BOLD, 30f, 0xFFFFFFFF, true);
-            bar = new BarView(c, 348f, 331f, 146f, 18f);
-            String[] ft = {FEATURE_1, FEATURE_2, FEATURE_3, FEATURE_4};
-            for (int i = 0; i < 4; i++) {
-                rows[i] = new FeatureRow(c, 145f, 0f, 627f, 70f, ft[i], i);
+
+            String titleText;
+            String subText;
+            boolean subZzz;
+            if (mode == MODE_UPDATE) {
+                titleText = nz(dec.data.title, U_TITLE_DEF);
+                String vn = dec.data.verName;
+                subText = (vn != null && vn.length() > 0) ? ("NEW VERSION " + vn) : "UPDATE AVAILABLE";
+                subZzz = false;
+            } else {
+                titleText = CHANNEL_NAME;
+                subText = MODDED_BY;
+                subZzz = true;
             }
-            btn = new ButtonView(c, 185f, 820f, 539f, 116f, BUTTON_TEXT);
+            title = new TextLine(c, 347f, 192f, 500f, 80f, titleText, 0xFF13233B, TF_BLACK, 54f, 0xFF2ED08A, false);
+            sub = new TextLine(c, 347f, 256f, 500f, 64f, subText, 0xFF2FBF86, TF_BOLD, 30f, 0xFFFFFFFF, subZzz);
+
+            java.util.ArrayList<AView> list = new java.util.ArrayList<AView>();
+            list.add(logo);
+            list.add(title);
+            list.add(sub);
+
+            if (mode == MODE_UPDATE) {
+                bar = null;
+                pill = new VersionPillView(c, 145f, 345f, 627f, 85f, versionName(act), dec.data.verName);
+                pill.depth = 0.6f;
+                list.add(pill);
+                String[] lg = dec.data.log;
+                for (int i = 0; i < 4; i++) {
+                    String txt = i < lg.length ? lg[i] : "";
+                    rows[i] = new FeatureRow(c, 145f, 0f, 627f, 70f, txt, 4 + i);
+                }
+                btn = new ButtonView(c, 185f, 820f, 539f, 116f, nz(dec.data.btn, U_BTN_DEF), true);
+                if (!dec.data.force) {
+                    skip = new SkipView(c, 185f, 942f, 539f, 34f, U_SKIP_DEF);
+                    skip.depth = 0.55f;
+                    list.add(skip);
+                } else {
+                    skip = null;
+                }
+            } else {
+                pill = null;
+                bar = new BarView(c, 348f, 331f, 146f, 18f);
+                bar.depth = 0.6f;
+                list.add(bar);
+                String[] ft = {FEATURE_1, FEATURE_2, FEATURE_3, FEATURE_4};
+                for (int i = 0; i < 4; i++) {
+                    rows[i] = new FeatureRow(c, 145f, 0f, 627f, 70f, ft[i], i);
+                }
+                btn = new ButtonView(c, 185f, 820f, 539f, 116f, BUTTON_TEXT, false);
+                skip = null;
+            }
+            for (int i = 0; i < 4; i++) {
+                rows[i].depth = 0.5f;
+                list.add(rows[i]);
+            }
+            btn.depth = 0.9f;
+            list.add(btn);
             credit = new CreditView(c, 310f, 978f, 283f, 54f);
-            kids = new AView[]{logo, title, sub, bar, rows[0], rows[1], rows[2], rows[3], btn, credit};
-            float[] dl = {280f, 400f, 500f, 580f, 680f, 770f, 860f, 950f, 1050f, 1200f};
+            credit.depth = 0.6f;
+            list.add(credit);
+            logo.depth = 1.0f;
+            title.depth = 0.7f;
+            sub.depth = 0.7f;
+
+            kids = list.toArray(new AView[list.size()]);
             addView(bg);
             for (int i = 0; i < kids.length; i++) {
-                kids[i].delay = dl[i];
+                kids[i].delay = 280f + i * 95f;
                 kids[i].setAlpha(0f);
                 addView(kids[i]);
             }
@@ -572,9 +810,18 @@ public class LeafDialog {
             btn.onClick = new Runnable() {
                 @Override
                 public void run() {
-                    onJoin();
+                    if (mode == MODE_UPDATE) onUpdateClick();
+                    else onJoin();
                 }
             };
+            if (skip != null) {
+                skip.onClick = new Runnable() {
+                    @Override
+                    public void run() {
+                        onSkipClick();
+                    }
+                };
+            }
         }
 
         void layoutRows() {
@@ -681,18 +928,42 @@ public class LeafDialog {
             removeCallbacks(checker);
         }
 
+        void beginClose() {
+            if (!closing) {
+                closing = true;
+                closeT0 = AnimationUtils.currentAnimationTimeMillis();
+                tx = 0f;
+                ty = 0f;
+            }
+        }
+
         void onJoin() {
             joinClicks++;
             try {
                 act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(JOIN_LINK)));
             } catch (Throwable t) {
             }
-            if (joinClicks >= JOIN_CLICKS_TO_CLOSE && !closing) {
-                closing = true;
-                closeT0 = AnimationUtils.currentAnimationTimeMillis();
-                tx = 0f;
-                ty = 0f;
+            if (joinClicks >= JOIN_CLICKS_TO_CLOSE) beginClose();
+        }
+
+        void onUpdateClick() {
+            try {
+                String url = dec.data == null ? "" : dec.data.url;
+                if (url != null && url.length() > 0) {
+                    act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                }
+            } catch (Throwable t) {
             }
+            if (dec.data == null || !dec.data.force) beginClose();
+        }
+
+        void onSkipClick() {
+            try {
+                act.getSharedPreferences("leaf_wd", 0).edit()
+                        .putLong("upd_skip_ts", System.currentTimeMillis()).apply();
+            } catch (Throwable t) {
+            }
+            beginClose();
         }
 
         void frame(long now) {
@@ -730,8 +1001,8 @@ public class LeafDialog {
             for (int i = 0; i < kids.length; i++) {
                 AView v = kids[i];
                 if (v.getVisibility() == View.GONE) continue;
-                float parX = pxn * DEPTH[i] * 9f * S;
-                float parY = pyn * DEPTH[i] * 9f * S + (float) Math.sin(el * 0.002 + i * 0.9) * 2.5f * S;
+                float parX = pxn * v.depth * 9f * S;
+                float parY = pyn * v.depth * 9f * S + (float) Math.sin(el * 0.002 + i * 0.9) * 2.5f * S;
                 v.setTranslationX(parX);
                 if (v.entered) {
                     v.setTranslationY(parY);
@@ -762,6 +1033,7 @@ public class LeafDialog {
     static abstract class AView extends View {
         float dx, dy, dw, dh;
         float delay;
+        float depth = 0.6f;
         boolean on;
         boolean entered;
 
@@ -1191,9 +1463,12 @@ public class LeafDialog {
             } else if (type == 2) {
                 c.drawPath(GEM, fillP);
                 c.drawPath(FACETS, facetP);
-            } else {
+            } else if (type == 3) {
                 c.scale(1.15f, 1.15f);
                 c.drawPath(INF, strokeP);
+            } else {
+                c.drawCircle(0f, 0f, 0.92f, fillP);
+                c.drawPath(CHECK, whiteS);
             }
             c.restore();
             c.drawText(text, 86f, baseY, tp);
@@ -1213,15 +1488,18 @@ public class LeafDialog {
         final Paint circ = P(0xFFFFFFFF);
         final Paint planeP = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint planeD = P(0xFF14937A);
+        final Paint dlP = stroke(0xFF0E7A64, 4.6f);
+        final boolean download;
         final LinearGradient shineG;
         final Matrix m = new Matrix();
         final RectF r = new RectF();
         Runnable onClick;
         boolean down;
 
-        ButtonView(Context c, float x, float y, float w, float h, String t) {
+        ButtonView(Context c, float x, float y, float w, float h, String t, boolean dl) {
             super(c, x, y, w, h);
             text = t == null ? "" : t;
+            download = dl;
             setCameraDistance(c.getResources().getDisplayMetrics().density * 9000f);
             fill.setShader(new LinearGradient(0f, 0f, w, 0f, new int[]{0xFF9BEF52, 0xFF45D69A, 0xFF12BDB3},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
@@ -1264,8 +1542,13 @@ public class LeafDialog {
             c.save();
             c.translate(cx + drift - 1f, cy - drift + 1f);
             c.scale(19f, 19f);
-            c.drawPath(PLANE_A, planeP);
-            c.drawPath(PLANE_B, planeD);
+            if (download) {
+                c.drawPath(DL_ARROW, dlP);
+                c.drawPath(DL_TRAY, dlP);
+            } else {
+                c.drawPath(PLANE_A, planeP);
+                c.drawPath(PLANE_B, planeD);
+            }
             c.restore();
         }
 
@@ -1298,6 +1581,115 @@ public class LeafDialog {
                 return true;
             }
             return down;
+        }
+    }
+
+    // ===================== ভার্সন পিল (CURRENT vs NEW) =====================
+    static class VersionPillView extends AView {
+        final String cur, neu;
+        final Paint pillA = P(0x3DFFFFFF);
+        final Paint pillB = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint rimA = stroke(0x70FFFFFF, 2f);
+        final Paint rimB = stroke(0x99FFFFFF, 2f);
+        final Paint txtA = P(0xFF4C7C68);
+        final Paint txtB = P(0xFFFFFFFF);
+        final Paint lblA = P(0xFF4C7C68);
+        final Paint lblB = P(0xFF1E8F62);
+        final Paint arrowP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final RectF ra = new RectF();
+        final RectF rb = new RectF();
+        final float pillW, pillH;
+
+        VersionPillView(Context c, float x, float y, float w, float h, String curV, String newV) {
+            super(c, x, y, w, h);
+            cur = "v" + ((curV == null || curV.length() == 0) ? "?" : curV);
+            neu = "v" + ((newV == null || newV.length() == 0) ? "?" : newV);
+            pillB.setShader(new LinearGradient(0f, 0f, 260f, 0f, 0xFF59E08A, 0xFF18B5A6, Shader.TileMode.CLAMP));
+            txtA.setTypeface(TF_BOLD);
+            txtA.setTextSize(30f);
+            txtA.setTextAlign(Paint.Align.CENTER);
+            txtB.setTypeface(TF_BLACK);
+            txtB.setTextSize(32f);
+            txtB.setTextAlign(Paint.Align.CENTER);
+            lblA.setTypeface(TF_MED);
+            lblA.setTextSize(19f);
+            lblA.setTextAlign(Paint.Align.CENTER);
+            lblB.setTypeface(TF_MED);
+            lblB.setTextSize(19f);
+            lblB.setTextAlign(Paint.Align.CENTER);
+            arrowP.setStyle(Paint.Style.STROKE);
+            arrowP.setStrokeWidth(5f);
+            arrowP.setStrokeCap(Paint.Cap.ROUND);
+            arrowP.setColor(0xFF3FAE86);
+            pillW = w * 0.42f;
+            pillH = h * 0.66f;
+        }
+
+        @Override
+        void paint(Canvas c, long now) {
+            float midY = dh * 0.56f;
+            ra.set(0f, midY - pillH / 2f, pillW, midY + pillH / 2f);
+            c.drawRoundRect(ra, pillH / 2f, pillH / 2f, pillA);
+            c.drawRoundRect(ra, pillH / 2f, pillH / 2f, rimA);
+            c.drawText("CURRENT", pillW / 2f, midY - pillH / 2f - 10f, lblA);
+            c.drawText(cur, pillW / 2f, midY + 11f, txtA);
+
+            float rx0 = dw - pillW;
+            rb.set(rx0, midY - pillH / 2f, dw, midY + pillH / 2f);
+            c.drawRoundRect(rb, pillH / 2f, pillH / 2f, pillB);
+            c.drawRoundRect(rb, pillH / 2f, pillH / 2f, rimB);
+            c.drawText("NEW", rx0 + pillW / 2f, midY - pillH / 2f - 10f, lblB);
+            c.drawText(neu, rx0 + pillW / 2f, midY + 11f, txtB);
+
+            float cx0 = pillW + 12f;
+            float cx1 = rx0 - 12f;
+            float pulse = 0.5f + 0.5f * (float) Math.sin(now * 0.005);
+            arrowP.setAlpha((int) (150 + 100 * pulse));
+            if (cx1 > cx0) {
+                c.drawLine(cx0, midY, cx1, midY, arrowP);
+                c.drawLine(cx1 - 14f, midY - 10f, cx1, midY, arrowP);
+                c.drawLine(cx1 - 14f, midY + 10f, cx1, midY, arrowP);
+            }
+        }
+    }
+
+    // ===================== Skip / পরে মনে করিয়ে দিন =====================
+    static class SkipView extends AView {
+        final String text;
+        final Paint tp = P(0xFF3FAE86);
+        final float baseY;
+        Runnable onClick;
+
+        SkipView(Context c, float x, float y, float w, float h, String t) {
+            super(c, x, y, w, h);
+            text = t == null ? "" : t;
+            tp.setTypeface(TF_MED);
+            tp.setTextAlign(Paint.Align.CENTER);
+            float size = 28f;
+            tp.setTextSize(size);
+            float avail = w - 20f;
+            float m0 = tp.measureText(text);
+            if (m0 > avail && m0 > 0f) tp.setTextSize(size * avail / m0);
+            baseY = h / 2f - (tp.ascent() + tp.descent()) / 2f;
+        }
+
+        @Override
+        void paint(Canvas c, long now) {
+            float a = 0.6f + 0.4f * (float) Math.sin(now * 0.0025);
+            tp.setAlpha((int) (255 * a));
+            c.drawText(text, dw / 2f, baseY, tp);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) return true;
+            if (a == MotionEvent.ACTION_UP) {
+                boolean inside = e.getX() >= 0 && e.getX() <= getWidth() && e.getY() >= 0 && e.getY() <= getHeight();
+                if (inside && onClick != null) onClick.run();
+                return true;
+            }
+            return false;
         }
     }
 
