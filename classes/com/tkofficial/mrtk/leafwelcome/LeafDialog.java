@@ -70,7 +70,7 @@ public class LeafDialog {
     public static int MAX_SHOW = 3;
     public static int JOIN_CLICKS_TO_CLOSE = 2;
     public static String CONTROL_URL = ""; // আপডেট JSON এর লিংক (Pastebin raw ইত্যাদি); ফাঁকা রাখলে আপডেট চেক হবে না
-    public static int SHOW_EVERY_HOURS = 12; // ইচ্ছামূলক আপডেট Skip করলে আবার কতক্ষণ পর দেখাবে
+    public static String DIALOG_KEY = "leafwelcome_mrtk_v1"; // JSON-এ ঠিক এই "dialog_key" না থাকলে/না মিললে সেই JSON উপেক্ষা হবে
     // =============================================================
 
     private static final String U_TITLE_DEF = "Update Available";
@@ -180,6 +180,11 @@ public class LeafDialog {
         String btn = U_BTN_DEF;
         String url = "";
         String[] log = new String[0];
+        boolean remindEnabled = true;
+        String remindText = U_SKIP_DEF;
+        int remindCount = 3;
+        String[] remindLbl = {"30 Minutes", "1 Hour", "1 Day", ""};
+        long[] remindMin = {30L, 60L, 1440L, 0L};
     }
 
     static class Decision {
@@ -199,6 +204,10 @@ public class LeafDialog {
     static Upd parseUpd(String raw) {
         try {
             JSONObject o = new JSONObject(raw);
+            if (DIALOG_KEY != null && DIALOG_KEY.length() > 0) {
+                String key = o.optString("dialog_key", "");
+                if (!DIALOG_KEY.equals(key)) return null;
+            }
             Upd u = new Upd();
             u.enabled = o.optBoolean("enabled", true);
             u.code = o.optLong("latest_version_code", 0L);
@@ -213,6 +222,23 @@ public class LeafDialog {
                 String[] lg = new String[n];
                 for (int i = 0; i < n; i++) lg[i] = String.valueOf(arr.optString(i, ""));
                 u.log = lg;
+            }
+            u.remindEnabled = o.optBoolean("remind_enabled", true);
+            u.remindText = nz(o.optString("remind_text", U_SKIP_DEF), U_SKIP_DEF);
+            JSONArray ro = o.optJSONArray("remind_options");
+            if (ro != null) {
+                int cnt = 0;
+                for (int i = 0; i < ro.length() && cnt < 4; i++) {
+                    JSONObject it = ro.optJSONObject(i);
+                    if (it == null) continue;
+                    long mn = it.optLong("minutes", 0L);
+                    if (mn <= 0) continue;
+                    String lb = it.optString("label", "");
+                    u.remindLbl[cnt] = lb.length() > 0 ? lb : (mn + "m");
+                    u.remindMin[cnt] = mn;
+                    cnt++;
+                }
+                if (cnt > 0) u.remindCount = cnt;
             }
             return u;
         } catch (Throwable t) {
@@ -294,15 +320,36 @@ public class LeafDialog {
             long cur = versionCode(act);
             boolean show = ud != null && ud.enabled && ud.code > cur;
             if (show && !ud.force) {
-                long last = sp.getLong("upd_skip_ts", 0L);
-                long hrs = SHOW_EVERY_HOURS;
-                if (hrs > 0 && (System.currentTimeMillis() - last) < hrs * 3600000L) show = false;
+                long until = sp.getLong("upd_snooze_until", 0L);
+                if (System.currentTimeMillis() < until) show = false;
             }
             if (show) return new Decision(MODE_UPDATE, ud);
             if (sp.getInt("n", 0) >= MAX_SHOW) return new Decision(MODE_NONE, null);
             return new Decision(MODE_WELCOME, null);
         } catch (Throwable t) {
             return new Decision(MODE_NONE, null);
+        }
+    }
+
+    static void scheduleSnoozeWatch(final Activity act, long delayMs) {
+        try {
+            final long cap = 2L * 3600000L;
+            if (delayMs <= 0L || delayMs > cap) return;
+            final java.lang.ref.WeakReference<Activity> ref = new java.lang.ref.WeakReference<Activity>(act);
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Activity a = ref.get();
+                        if (a != null && !a.isFinishing()) {
+                            sShown = false;
+                            k(a);
+                        }
+                    } catch (Throwable t) {
+                    }
+                }
+            }, delayMs);
+        } catch (Throwable t) {
         }
     }
 
@@ -676,6 +723,7 @@ public class LeafDialog {
         final ButtonView btn;
         final SkipView skip;
         final CreditView credit;
+        final PickerView picker;
         final AView[] kids;
         boolean running;
         boolean closing;
@@ -724,67 +772,73 @@ public class LeafDialog {
             setCameraDistance(a.getResources().getDisplayMetrics().density * 9500f);
             setAlpha(0f);
             Context c = a;
-            bg = new CardBg(c);
-            logo = new LogoView(c, 87f, 151f, 236f, 236f);
-
-            String titleText;
-            String subText;
-            boolean subZzz;
-            if (mode == MODE_UPDATE) {
-                titleText = nz(dec.data.title, U_TITLE_DEF);
-                String vn = dec.data.verName;
-                subText = (vn != null && vn.length() > 0) ? ("NEW VERSION " + vn) : "UPDATE AVAILABLE";
-                subZzz = false;
-            } else {
-                titleText = CHANNEL_NAME;
-                subText = MODDED_BY;
-                subZzz = true;
-            }
-            title = new TextLine(c, 347f, 192f, 500f, 80f, titleText, 0xFF13233B, TF_BLACK, 54f, 0xFF2ED08A, false);
-            sub = new TextLine(c, 347f, 256f, 500f, 64f, subText, 0xFF2FBF86, TF_BOLD, 30f, 0xFFFFFFFF, subZzz);
+            bg = new CardBg(c, mode);
 
             java.util.ArrayList<AView> list = new java.util.ArrayList<AView>();
-            list.add(logo);
-            list.add(title);
-            list.add(sub);
 
             if (mode == MODE_UPDATE) {
+                logo = new LogoView(c, 397f, 289f, 112f, 112f);
+                list.add(logo);
+
+                title = new TextLine(c, 145f, 403f, 627f, 52f, nz(dec.data.title, U_TITLE_DEF),
+                        0xFF13233B, TF_BLACK, 40f, 0xFF2ED08A, false, true);
+                sub = new TextLine(c, 347f, 256f, 500f, 64f, "", 0xFF2FBF86, TF_BOLD, 30f, 0xFFFFFFFF, false, false);
+                list.add(title);
+
                 bar = null;
-                pill = new VersionPillView(c, 145f, 345f, 627f, 85f, versionName(act), dec.data.verName);
+                pill = new VersionPillView(c, 145f, 463f, 627f, 76f, versionName(act), dec.data.verName);
                 pill.depth = 0.6f;
                 list.add(pill);
+
                 String[] lg = dec.data.log;
                 for (int i = 0; i < 4; i++) {
                     String txt = i < lg.length ? lg[i] : "";
-                    rows[i] = new FeatureRow(c, 145f, 0f, 627f, 70f, txt, 4 + i);
+                    rows[i] = new FeatureRow(c, 145f, 0f, 627f, 58f, txt, 4 + i);
                 }
-                btn = new ButtonView(c, 185f, 820f, 539f, 116f, nz(dec.data.btn, U_BTN_DEF), true);
-                if (!dec.data.force) {
-                    skip = new SkipView(c, 185f, 942f, 539f, 34f, U_SKIP_DEF);
+
+                btn = new ButtonView(c, 185f, 845f, 539f, 84f, nz(dec.data.btn, U_BTN_DEF), true);
+
+                if (dec.data.remindEnabled && !dec.data.force) {
+                    skip = new SkipView(c, 185f, 940f, 539f, 32f, nz(dec.data.remindText, U_SKIP_DEF));
                     skip.depth = 0.55f;
                     list.add(skip);
                 } else {
                     skip = null;
                 }
+
+                credit = new CreditView(c, 310f, 992f, 283f, 32f);
+                picker = new PickerView(c, 40f, 40f, 827f, 1015f, dec.data);
             } else {
+                logo = new LogoView(c, 87f, 151f, 236f, 236f);
+                list.add(logo);
+
+                title = new TextLine(c, 347f, 192f, 500f, 80f, CHANNEL_NAME, 0xFF13233B, TF_BLACK, 54f, 0xFF2ED08A, false, false);
+                sub = new TextLine(c, 347f, 256f, 500f, 64f, MODDED_BY, 0xFF2FBF86, TF_BOLD, 30f, 0xFFFFFFFF, true, false);
+                list.add(title);
+                list.add(sub);
+
                 pill = null;
                 bar = new BarView(c, 348f, 331f, 146f, 18f);
                 bar.depth = 0.6f;
                 list.add(bar);
+
                 String[] ft = {FEATURE_1, FEATURE_2, FEATURE_3, FEATURE_4};
                 for (int i = 0; i < 4; i++) {
                     rows[i] = new FeatureRow(c, 145f, 0f, 627f, 70f, ft[i], i);
                 }
+
                 btn = new ButtonView(c, 185f, 820f, 539f, 116f, BUTTON_TEXT, false);
                 skip = null;
+                credit = new CreditView(c, 310f, 978f, 283f, 54f);
+                picker = null;
             }
+
             for (int i = 0; i < 4; i++) {
                 rows[i].depth = 0.5f;
                 list.add(rows[i]);
             }
             btn.depth = 0.9f;
             list.add(btn);
-            credit = new CreditView(c, 310f, 978f, 283f, 54f);
             credit.depth = 0.6f;
             list.add(credit);
             logo.depth = 1.0f;
@@ -800,6 +854,10 @@ public class LeafDialog {
             }
             for (int i = 0; i < 4; i++) {
                 if (rows[i].text.length() == 0) rows[i].setVisibility(View.GONE);
+            }
+            if (picker != null) {
+                picker.setVisibility(View.GONE);
+                addView(picker);
             }
             logo.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -818,20 +876,38 @@ public class LeafDialog {
                 skip.onClick = new Runnable() {
                     @Override
                     public void run() {
-                        onSkipClick();
+                        openPicker();
                     }
                 };
+            }
+            if (picker != null) {
+                picker.onCancel = new Runnable() {
+                    @Override
+                    public void run() {
+                        closePicker();
+                    }
+                };
+                for (int i = 0; i < picker.picks.length; i++) {
+                    final int idx = i;
+                    picker.picks[i] = new Runnable() {
+                        @Override
+                        public void run() {
+                            chooseRemind(idx);
+                        }
+                    };
+                }
             }
         }
 
         void layoutRows() {
             int n = 0;
             for (int i = 0; i < 4; i++) if (rows[i].getVisibility() != View.GONE) n++;
-            float gap = 79.3f;
+            float anchor = mode == MODE_UPDATE ? 691f : 493f;
+            float gap = mode == MODE_UPDATE ? 64f : 79.3f;
             int k = 0;
             for (int i = 0; i < 4; i++) {
                 if (rows[i].getVisibility() == View.GONE) continue;
-                float cy = 493f + (4 - n) * gap / 2f + k * gap;
+                float cy = anchor + (4 - n) * gap / 2f + k * gap;
                 rows[i].dy = cy - rows[i].dh / 2f;
                 k++;
             }
@@ -957,12 +1033,26 @@ public class LeafDialog {
             if (dec.data == null || !dec.data.force) beginClose();
         }
 
-        void onSkipClick() {
+        void openPicker() {
+            if (picker != null) picker.setVisibility(View.VISIBLE);
+        }
+
+        void closePicker() {
+            if (picker != null) picker.setVisibility(View.GONE);
+        }
+
+        void chooseRemind(int idx) {
             try {
-                act.getSharedPreferences("leaf_wd", 0).edit()
-                        .putLong("upd_skip_ts", System.currentTimeMillis()).apply();
+                if (dec.data != null && idx >= 0 && idx < dec.data.remindCount) {
+                    long ms = dec.data.remindMin[idx] * 60000L;
+                    long until = System.currentTimeMillis() + ms;
+                    act.getSharedPreferences("leaf_wd", 0).edit()
+                            .putLong("upd_snooze_until", until).apply();
+                    scheduleSnoozeWatch(act, ms);
+                }
             } catch (Throwable t) {
             }
+            closePicker();
             beginClose();
         }
 
@@ -1084,15 +1174,18 @@ public class LeafDialog {
         final float baseY;
         final float band;
         final boolean zzz;
+        final boolean center;
 
         TextLine(Context c, float x, float y, float w, float h, String t, int color, Typeface tf,
-                 float size, int glintCol, boolean z) {
+                 float size, int glintCol, boolean z, boolean ctr) {
             super(c, x, y, w, h);
             text = t == null ? "" : t;
             zzz = z;
+            center = ctr;
             base = P(color);
             base.setTypeface(tf);
             base.setTextSize(size);
+            if (center) base.setTextAlign(Paint.Align.CENTER);
             float avail = w - (z ? size * 1.7f : 0f);
             float m0 = base.measureText(text);
             if (m0 > avail && m0 > 0f) {
@@ -1104,6 +1197,7 @@ public class LeafDialog {
             glint = P(0xFFFFFFFF);
             glint.setTypeface(tf);
             glint.setTextSize(size);
+            if (center) glint.setTextAlign(Paint.Align.CENTER);
             band = Math.max(60f, tw * 0.35f);
             gl = new LinearGradient(0f, 0f, band, 0f,
                     new int[]{glintCol & 0x00FFFFFF, glintCol, glintCol & 0x00FFFFFF}, null,
@@ -1115,13 +1209,14 @@ public class LeafDialog {
 
         @Override
         void paint(Canvas c, long now) {
-            c.drawText(text, 0f, baseY, base);
+            float dxp = center ? dw / 2f : 0f;
+            c.drawText(text, dxp, baseY, base);
             float cyc = now % 4200L;
             if (cyc < 1700f) {
                 float p = cyc / 1700f;
                 m.setTranslate(-band + p * (tw + band * 2f), 0f);
                 gl.setLocalMatrix(m);
-                c.drawText(text, 0f, baseY, glint);
+                c.drawText(text, dxp, baseY, glint);
             }
             if (zzz) {
                 float sz = base.getTextSize();
@@ -1693,6 +1788,118 @@ public class LeafDialog {
         }
     }
 
+    // ===================== Remind Time পিকার (Update মোডে) =====================
+    static class PickerView extends AView {
+        final int count;
+        final String[] labels;
+        final Runnable[] picks;
+        final RectF[] chipRects;
+        final RectF cancelRect = new RectF();
+        final RectF full = new RectF();
+        final Paint bgP = P(0xF0163024);
+        final Paint bgRim = stroke(0x80FFFFFF, 2.5f);
+        final Paint chipP = P(0x26FFFFFF);
+        final Paint chipRim = stroke(0x60FFFFFF, 2f);
+        final Paint chipTxt = P(0xFFFFFFFF);
+        final Paint titleTxt = P(0xFFEAFFF2);
+        final Paint cancelTxt = P(0xFFBFE8D6);
+        final Paint clockRing = stroke(0xFF6BE3A8, 5f);
+        final Paint clockHand = stroke(0xFFFFFFFF, 4f);
+        Runnable onCancel;
+        int downIdx = -3;
+
+        PickerView(Context c, float x, float y, float w, float h, Upd data) {
+            super(c, x, y, w, h);
+            count = data == null ? 1 : Math.max(1, Math.min(4, data.remindCount));
+            labels = new String[count];
+            picks = new Runnable[count];
+            chipRects = new RectF[count];
+            for (int i = 0; i < count; i++) {
+                String lb = (data != null && data.remindLbl[i] != null) ? data.remindLbl[i] : "";
+                labels[i] = lb;
+                chipRects[i] = new RectF();
+            }
+            full.set(0f, 0f, w, h);
+            chipTxt.setTypeface(TF_BOLD);
+            chipTxt.setTextAlign(Paint.Align.CENTER);
+            chipTxt.setTextSize(30f);
+            titleTxt.setTypeface(TF_MED);
+            titleTxt.setTextAlign(Paint.Align.CENTER);
+            titleTxt.setTextSize(28f);
+            cancelTxt.setTypeface(TF_MED);
+            cancelTxt.setTextAlign(Paint.Align.CENTER);
+            cancelTxt.setTextSize(28f);
+            clockRing.setStrokeCap(Paint.Cap.ROUND);
+            clockHand.setStrokeCap(Paint.Cap.ROUND);
+
+            float top = 150f;
+            float chipH = 86f;
+            float gap = 18f;
+            for (int i = 0; i < count; i++) {
+                float cy0 = top + i * (chipH + gap);
+                chipRects[i].set(60f, cy0, w - 60f, cy0 + chipH);
+            }
+            float cy0 = top + count * (chipH + gap) + 10f;
+            cancelRect.set(60f, cy0, w - 60f, cy0 + 70f);
+        }
+
+        int hitTest(float x, float y) {
+            for (int i = 0; i < count; i++) if (chipRects[i].contains(x, y)) return i;
+            if (cancelRect.contains(x, y)) return -2;
+            return -3;
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                downIdx = hitTest(e.getX(), e.getY());
+                return true;
+            }
+            if (a == MotionEvent.ACTION_UP) {
+                int idx = hitTest(e.getX(), e.getY());
+                if (idx == downIdx) {
+                    if (idx == -2) {
+                        if (onCancel != null) onCancel.run();
+                    } else if (idx >= 0 && idx < picks.length && picks[idx] != null) {
+                        picks[idx].run();
+                    }
+                }
+                downIdx = -3;
+                return true;
+            }
+            return a == MotionEvent.ACTION_CANCEL;
+        }
+
+        @Override
+        void paint(Canvas c, long now) {
+            c.drawRoundRect(full, 76f, 76f, bgP);
+            c.drawRoundRect(full, 76f, 76f, bgRim);
+
+            float ccx = dw / 2f;
+            float ccy = 70f;
+            c.drawCircle(ccx, ccy, 46f, clockRing);
+            float ang = (now % 6000L) / 6000f * 6.2832f;
+            c.drawLine(ccx, ccy, ccx + (float) Math.sin(ang) * 30f, ccy - (float) Math.cos(ang) * 30f, clockHand);
+            c.drawLine(ccx, ccy, ccx + (float) Math.sin(ang * 0.084f) * 18f, ccy - (float) Math.cos(ang * 0.084f) * 18f, clockHand);
+
+            c.drawText("Remind me in", dw / 2f, 128f, titleTxt);
+
+            float pulse = 0.5f + 0.5f * (float) Math.sin(now * 0.004);
+            for (int i = 0; i < count; i++) {
+                RectF r = chipRects[i];
+                chipP.setAlpha(downIdx == i ? 70 : 38);
+                c.drawRoundRect(r, 24f, 24f, chipP);
+                chipRim.setAlpha((int) (110 + 60 * pulse));
+                c.drawRoundRect(r, 24f, 24f, chipRim);
+                float ty = r.top + (r.bottom - r.top) / 2f - (chipTxt.ascent() + chipTxt.descent()) / 2f;
+                c.drawText(labels[i], dw / 2f, ty, chipTxt);
+            }
+            float cty = cancelRect.top + (cancelRect.bottom - cancelRect.top) / 2f - (cancelTxt.ascent() + cancelTxt.descent()) / 2f;
+            c.drawText("Cancel", dw / 2f, cty, cancelTxt);
+        }
+    }
+
     // ===================== ক্রেডিট =====================
     static class CreditView extends AView {
         final String txt;
@@ -1773,6 +1980,7 @@ public class LeafDialog {
         static final float LIFE = 380f;
         static final long FXLIFE = 520L;
 
+        final int mode;
         final Paint outerP = P(0xFFFFFFFF);
         final Paint innerP = P(0xFFFFFFFF);
         final Paint shadowP = P(0xFF2BC4A5);
@@ -1804,9 +2012,24 @@ public class LeafDialog {
         final Matrix sheenM = new Matrix();
         final LinearGradient sheenG;
         float px, py;
+        long pNow;
 
-        CardBg(Context c) {
+        // ---- আপডেট মোডের আকাশ/পাহাড়/পাখি দৃশ্য ----
+        final Path sky = new Path();
+        final Paint skyP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint cloudP = P(0xCCFFFFFF);
+        final Paint[] mtP = new Paint[3];
+        final Path[] mtPath = new Path[3];
+        final Paint treeTrunk = P(0xFF6B4A33);
+        final Paint treeLeaf = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint birdP = stroke(0xFF2B2B33, 4f);
+        final RectF panel2 = new RectF(115f, 556f, 792f, 826f);
+        final Paint panel2P = P(0xDFF7FFFA);
+        final Paint panel2RimP = stroke(0x90FFFFFF, 2.5f);
+
+        CardBg(Context c, int md) {
             super(c, 0f, 0f, DW, DH);
+            mode = md;
             outerP.setShader(new LinearGradient(40f, 40f, 867f, 1055f,
                     new int[]{0xF2FFFFFF, 0xE8EAFBF3, 0xE2B6F2DF, 0xE28FE9D5}, new float[]{0f, 0.45f, 0.82f, 1f},
                     Shader.TileMode.CLAMP));
@@ -1835,21 +2058,114 @@ public class LeafDialog {
             sheenG = new LinearGradient(0f, 0f, 200f, 0f, new int[]{0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF}, null,
                     Shader.TileMode.CLAMP);
             sheenP.setShader(sheenG);
+
+            sky.moveTo(62f, 135f);
+            sky.quadTo(62f, 78f, 118f, 78f);
+            sky.lineTo(790f, 78f);
+            sky.quadTo(845f, 78f, 845f, 135f);
+            sky.lineTo(845f, 330f);
+            sky.quadTo(650f, 380f, 453f, 350f);
+            sky.quadTo(260f, 380f, 62f, 330f);
+            sky.close();
+            skyP.setShader(new LinearGradient(0f, 78f, 0f, 360f, 0xFF8FD1F0, 0xFFEAF8E0, Shader.TileMode.CLAMP));
+            mtP[0] = P(0xFFBFD8EA);
+            mtP[1] = P(0xFF9FC6B8);
+            mtP[2] = P(0xFF4F8F6B);
+            mtPath[0] = buildMtn(new float[]{62f, 255f, 160f, 290f, 260f, 250f, 360f, 300f, 453f, 260f, 560f, 305f, 660f, 250f, 760f, 290f, 845f, 255f}, 350f);
+            mtPath[1] = buildMtn(new float[]{62f, 295f, 180f, 325f, 300f, 285f, 453f, 330f, 600f, 280f, 730f, 320f, 845f, 290f}, 355f);
+            mtPath[2] = buildMtn(new float[]{62f, 325f, 220f, 355f, 380f, 315f, 453f, 350f, 600f, 310f, 760f, 350f, 845f, 320f}, 362f);
+        }
+
+        static Path buildMtn(float[] pts, float baseY) {
+            Path p = new Path();
+            p.moveTo(pts[0], baseY);
+            for (int i = 0; i < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]);
+            p.lineTo(pts[pts.length - 2], baseY);
+            p.close();
+            return p;
+        }
+
+        void drawCloud(Canvas c, float cx, float cy, float s, int a) {
+            cloudP.setAlpha((int) (0xCC * a / 255));
+            c.drawCircle(cx - 18f * s, cy, 14f * s, cloudP);
+            c.drawCircle(cx, cy - 8f * s, 18f * s, cloudP);
+            c.drawCircle(cx + 18f * s, cy, 13f * s, cloudP);
+            c.drawCircle(cx, cy + 4f * s, 15f * s, cloudP);
+        }
+
+        void drawTree(Canvas c, float bx, float by, float scale, float swayDeg, int a) {
+            treeTrunk.setAlpha(a);
+            c.save();
+            c.translate(bx, by);
+            c.rotate(swayDeg);
+            c.drawRect(-3f * scale, -40f * scale, 3f * scale, 0f, treeTrunk);
+            treeLeaf.setColor(0xFF3FA862);
+            treeLeaf.setAlpha(a);
+            c.drawCircle(0f, -52f * scale, 16f * scale, treeLeaf);
+            treeLeaf.setColor(0xFF59C77D);
+            treeLeaf.setAlpha(a);
+            c.drawCircle(-10f * scale, -42f * scale, 12f * scale, treeLeaf);
+            c.drawCircle(10f * scale, -42f * scale, 12f * scale, treeLeaf);
+            c.restore();
+        }
+
+        void drawBird(Canvas c, float x, float y, float wingSpread, int a) {
+            birdP.setAlpha(a);
+            c.save();
+            c.translate(x, y);
+            c.drawLine(0f, 0f, -14f, -wingSpread, birdP);
+            c.drawLine(0f, 0f, 14f, -wingSpread, birdP);
+            c.restore();
+        }
+
+        void drawUpdateInner(Canvas c, int a) {
+            skyP.setAlpha(a);
+            int sv = c.save();
+            c.clipPath(sky);
+            c.drawPath(sky, skyP);
+            float loopW = 900f;
+            drawCloud(c, 62f + ((pNow * 0.012f) % loopW), 120f, 1f, a);
+            drawCloud(c, 62f + ((pNow * 0.008f + 420f) % loopW), 168f, 0.72f, a);
+            for (int i = 0; i < 3; i++) {
+                mtP[i].setAlpha(a);
+                c.drawPath(mtPath[i], mtP[i]);
+            }
+            float swayL = (float) Math.sin(pNow * 0.0016) * 4f;
+            float swayR = (float) Math.sin(pNow * 0.0016 + 2f) * 4f;
+            drawTree(c, 108f, 345f, 1f, swayL, a);
+            drawTree(c, 800f, 338f, 0.85f, swayR, a);
+            for (int i = 0; i < 3; i++) {
+                float speed = 0.05f + i * 0.016f;
+                float bx = -60f + ((pNow * speed + i * 320f) % 950f);
+                float by = 118f + i * 34f + (float) Math.sin(pNow * 0.002 + i) * 9f;
+                float wing = 5f + 6f * (0.5f + 0.5f * (float) Math.sin(pNow * 0.012 + i * 2f));
+                drawBird(c, bx, by, wing, a);
+            }
+            c.restoreToCount(sv);
+
+            panel2P.setAlpha((int) (0xDF * a / 255));
+            c.drawRoundRect(panel2, 40f, 40f, panel2P);
+            panel2RimP.setAlpha((int) (0x90 * a / 255));
+            c.drawRoundRect(panel2, 40f, 40f, panel2RimP);
         }
 
         void drawCard(Canvas c, int a) {
             outerP.setAlpha(a);
-            innerP.setAlpha(a);
-            panelP.setAlpha((0x73 * a) / 255);
-            rimP.setAlpha((0xC8 * a) / 255);
-            innerRimP.setAlpha((0x66 * a) / 255);
-            panelRimP.setAlpha((0x80 * a) / 255);
             c.drawRoundRect(card, 80f, 80f, outerP);
-            c.drawPath(inner, innerP);
-            c.drawPath(inner, innerRimP);
+            if (mode == MODE_UPDATE) {
+                drawUpdateInner(c, a);
+            } else {
+                innerP.setAlpha(a);
+                panelP.setAlpha((0x73 * a) / 255);
+                innerRimP.setAlpha((0x66 * a) / 255);
+                panelRimP.setAlpha((0x80 * a) / 255);
+                c.drawPath(inner, innerP);
+                c.drawPath(inner, innerRimP);
+                c.drawRoundRect(panel, 44f, 44f, panelP);
+                c.drawRoundRect(panel, 44f, 44f, panelRimP);
+            }
+            rimP.setAlpha((0xC8 * a) / 255);
             c.drawRoundRect(card, 80f, 80f, rimP);
-            c.drawRoundRect(panel, 44f, 44f, panelP);
-            c.drawRoundRect(panel, 44f, 44f, panelRimP);
         }
 
         // ---------- touch ----------
@@ -1972,6 +2288,7 @@ public class LeafDialog {
         // ---------- আঁকা ----------
         @Override
         void paint(Canvas c, long now) {
+            pNow = now;
             float el = now - T0;
             // নরম ছায়া
             // সাদা স্তর (3D গভীরতা) - পেছনে ভেসে চলে
@@ -2042,47 +2359,49 @@ public class LeafDialog {
                 c.drawRoundRect(card, 80f, 80f, sheenP);
             }
 
-            // গোলক
-            for (int i = 0; i < SPX.length; i++) {
-                float pp = clamp((el - 650f - i * 110f) / 520f, 0f, 1f);
-                if (pp <= 0f) continue;
-                float sc = SPR[i] / 100f * outBack(pp);
-                float by = (float) Math.sin(now * 0.0016 + i * 1.7) * 4f;
-                c.save();
-                c.translate(SPX[i], SPY[i] + by);
-                c.scale(sc, sc);
-                c.drawCircle(0f, 0f, 100f, sphP);
-                c.drawCircle(-34f, -38f, 15f, hiP);
-                c.restore();
-            }
+            if (mode != MODE_UPDATE) {
+                // গোলক
+                for (int i = 0; i < SPX.length; i++) {
+                    float pp = clamp((el - 650f - i * 110f) / 520f, 0f, 1f);
+                    if (pp <= 0f) continue;
+                    float sc = SPR[i] / 100f * outBack(pp);
+                    float by = (float) Math.sin(now * 0.0016 + i * 1.7) * 4f;
+                    c.save();
+                    c.translate(SPX[i], SPY[i] + by);
+                    c.scale(sc, sc);
+                    c.drawCircle(0f, 0f, 100f, sphP);
+                    c.drawCircle(-34f, -38f, 15f, hiP);
+                    c.restore();
+                }
 
-            // পাতা
-            for (int i = 0; i < LV.length; i++) {
-                float[] L = LV[i];
-                float pp = clamp((el - 520f - i * 85f) / 650f, 0f, 1f);
-                if (pp <= 0f) continue;
-                float e = outBack(pp);
-                float sway = (float) Math.sin(now * 0.0017 + i * 1.9) * 3f;
-                float k = L[3] / 100f * e;
-                c.save();
-                c.translate(L[0], L[1]);
-                c.rotate(L[2] + sway);
-                c.scale(k, k);
-                c.drawPath(LEAF, leafP[(int) L[4]]);
-                c.drawPath(VEIN, veinP);
-                c.restore();
-            }
+                // পাতা
+                for (int i = 0; i < LV.length; i++) {
+                    float[] L = LV[i];
+                    float pp = clamp((el - 520f - i * 85f) / 650f, 0f, 1f);
+                    if (pp <= 0f) continue;
+                    float e = outBack(pp);
+                    float sway = (float) Math.sin(now * 0.0017 + i * 1.9) * 3f;
+                    float k = L[3] / 100f * e;
+                    c.save();
+                    c.translate(L[0], L[1]);
+                    c.rotate(L[2] + sway);
+                    c.scale(k, k);
+                    c.drawPath(LEAF, leafP[(int) L[4]]);
+                    c.drawPath(VEIN, veinP);
+                    c.restore();
+                }
 
-            // ঝিলিক
-            for (int i = 0; i < SX.length; i++) {
-                float tw = 0.5f + 0.5f * (float) Math.sin(now * 0.003 + i * 1.9);
-                float sz = SZ[i] * (0.6f + 0.4f * tw);
-                starP.setAlpha((int) (110 + 145 * tw));
-                c.save();
-                c.translate(SX[i], SY[i]);
-                c.scale(sz, sz);
-                c.drawPath(STAR, starP);
-                c.restore();
+                // ঝিলিক
+                for (int i = 0; i < SX.length; i++) {
+                    float tw = 0.5f + 0.5f * (float) Math.sin(now * 0.003 + i * 1.9);
+                    float sz = SZ[i] * (0.6f + 0.4f * tw);
+                    starP.setAlpha((int) (110 + 145 * tw));
+                    c.save();
+                    c.translate(SX[i], SY[i]);
+                    c.scale(sz, sz);
+                    c.drawPath(STAR, starP);
+                    c.restore();
+                }
             }
 
             // ছোঁয়ার রিং আর পাতার কণা

@@ -1,4 +1,5 @@
 {
+  "dialog_key": "leafwelcome_mrtk_v1",
   "enabled": true,
   "latest_version_code": 5,
   "latest_version": "2.4.0",
@@ -11,5 +12,12 @@
     "Faster and smoother performance",
     "Several bugs fixed",
     "Improved stability"
+  ],
+  "remind_enabled": true,
+  "remind_text": "Remind Me Later",
+  "remind_options": [
+    { "label": "30 Minutes", "minutes": 30 },
+    { "label": "1 Hour", "minutes": 60 },
+    { "label": "1 Day", "minutes": 1440 }
   ]
 }
