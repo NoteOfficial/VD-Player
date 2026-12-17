@@ -780,33 +780,33 @@ public class LeafDialog {
                 logo = new LogoView(c, 397f, 289f, 112f, 112f);
                 list.add(logo);
 
-                title = new TextLine(c, 145f, 403f, 627f, 52f, nz(dec.data.title, U_TITLE_DEF),
+                title = new TextLine(c, 145f, 410f, 627f, 46f, nz(dec.data.title, U_TITLE_DEF),
                         0xFF13233B, TF_BLACK, 40f, 0xFF2ED08A, false, true);
                 sub = new TextLine(c, 347f, 256f, 500f, 64f, "", 0xFF2FBF86, TF_BOLD, 30f, 0xFFFFFFFF, false, false);
                 list.add(title);
 
                 bar = null;
-                pill = new VersionPillView(c, 145f, 463f, 627f, 76f, versionName(act), dec.data.verName);
+                pill = new VersionPillView(c, 145f, 478f, 627f, 100f, versionName(act), dec.data.verName);
                 pill.depth = 0.6f;
                 list.add(pill);
 
                 String[] lg = dec.data.log;
                 for (int i = 0; i < 4; i++) {
                     String txt = i < lg.length ? lg[i] : "";
-                    rows[i] = new FeatureRow(c, 145f, 0f, 627f, 58f, txt, 4 + i);
+                    rows[i] = new FeatureRow(c, 145f, 0f, 627f, 52f, txt, 4 + i);
                 }
 
-                btn = new ButtonView(c, 185f, 845f, 539f, 84f, nz(dec.data.btn, U_BTN_DEF), true);
+                btn = new ButtonView(c, 185f, 846f, 539f, 90f, nz(dec.data.btn, U_BTN_DEF), true);
 
                 if (dec.data.remindEnabled && !dec.data.force) {
-                    skip = new SkipView(c, 185f, 940f, 539f, 32f, nz(dec.data.remindText, U_SKIP_DEF));
+                    skip = new SkipView(c, 185f, 946f, 539f, 34f, nz(dec.data.remindText, U_SKIP_DEF));
                     skip.depth = 0.55f;
                     list.add(skip);
                 } else {
                     skip = null;
                 }
 
-                credit = new CreditView(c, 310f, 992f, 283f, 32f);
+                credit = new CreditView(c, 310f, 994f, 283f, 34f);
                 picker = new PickerView(c, 40f, 40f, 827f, 1015f, dec.data);
             } else {
                 logo = new LogoView(c, 87f, 151f, 236f, 236f);
@@ -902,8 +902,8 @@ public class LeafDialog {
         void layoutRows() {
             int n = 0;
             for (int i = 0; i < 4; i++) if (rows[i].getVisibility() != View.GONE) n++;
-            float anchor = mode == MODE_UPDATE ? 691f : 493f;
-            float gap = mode == MODE_UPDATE ? 64f : 79.3f;
+            float anchor = mode == MODE_UPDATE ? 715f : 493f;
+            float gap = mode == MODE_UPDATE ? 56f : 79.3f;
             int k = 0;
             for (int i = 0; i < 4; i++) {
                 if (rows[i].getVisibility() == View.GONE) continue;
@@ -1572,7 +1572,7 @@ public class LeafDialog {
 
     // ===================== JOIN বাটন =====================
     static class ButtonView extends AView {
-        static final float PH = 98f;
+        final float PH;
         final String text;
         final Paint shadow = P(0x5514A58E);
         final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1593,6 +1593,7 @@ public class LeafDialog {
 
         ButtonView(Context c, float x, float y, float w, float h, String t, boolean dl) {
             super(c, x, y, w, h);
+            PH = h;
             text = t == null ? "" : t;
             download = dl;
             setCameraDistance(c.getResources().getDisplayMetrics().density * 9000f);
@@ -1717,23 +1718,23 @@ public class LeafDialog {
             arrowP.setStrokeCap(Paint.Cap.ROUND);
             arrowP.setColor(0xFF3FAE86);
             pillW = w * 0.42f;
-            pillH = h * 0.66f;
+            pillH = h * 0.46f;
         }
 
         @Override
         void paint(Canvas c, long now) {
-            float midY = dh * 0.56f;
+            float midY = dh * 0.64f;
             ra.set(0f, midY - pillH / 2f, pillW, midY + pillH / 2f);
             c.drawRoundRect(ra, pillH / 2f, pillH / 2f, pillA);
             c.drawRoundRect(ra, pillH / 2f, pillH / 2f, rimA);
-            c.drawText("CURRENT", pillW / 2f, midY - pillH / 2f - 10f, lblA);
+            c.drawText("CURRENT", pillW / 2f, midY - pillH / 2f - 13f, lblA);
             c.drawText(cur, pillW / 2f, midY + 11f, txtA);
 
             float rx0 = dw - pillW;
             rb.set(rx0, midY - pillH / 2f, dw, midY + pillH / 2f);
             c.drawRoundRect(rb, pillH / 2f, pillH / 2f, pillB);
             c.drawRoundRect(rb, pillH / 2f, pillH / 2f, rimB);
-            c.drawText("NEW", rx0 + pillW / 2f, midY - pillH / 2f - 10f, lblB);
+            c.drawText("NEW", rx0 + pillW / 2f, midY - pillH / 2f - 13f, lblB);
             c.drawText(neu, rx0 + pillW / 2f, midY + 11f, txtB);
 
             float cx0 = pillW + 12f;
@@ -2023,7 +2024,7 @@ public class LeafDialog {
         final Paint treeTrunk = P(0xFF6B4A33);
         final Paint treeLeaf = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint birdP = stroke(0xFF2B2B33, 4f);
-        final RectF panel2 = new RectF(115f, 556f, 792f, 826f);
+        final RectF panel2 = new RectF(115f, 600f, 792f, 830f);
         final Paint panel2P = P(0xDFF7FFFA);
         final Paint panel2RimP = stroke(0x90FFFFFF, 2.5f);
 
