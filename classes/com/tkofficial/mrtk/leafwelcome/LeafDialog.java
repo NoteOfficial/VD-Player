@@ -69,7 +69,7 @@ public class LeafDialog {
     public static String FEATURE_4 = "More + Lifetime";
     public static int MAX_SHOW = 3;
     public static int JOIN_CLICKS_TO_CLOSE = 2;
-    public static String CONTROL_URL = ""; // আপডেট JSON এর লিংক (Pastebin raw ইত্যাদি); ফাঁকা রাখলে আপডেট চেক হবে না
+    public static String CONTROL_URL = "https://pastebin.com/raw/YorId"; // আপডেট JSON এর raw লিংক; নিজের লিংক দিয়ে বদলে নিন
     public static String DIALOG_KEY = "leafwelcome_mrtk_v1"; // JSON-এ ঠিক এই "dialog_key" না থাকলে/না মিললে সেই JSON উপেক্ষা হবে
     // =============================================================
 
@@ -77,9 +77,11 @@ public class LeafDialog {
     private static final String U_BTN_DEF = "UPDATE NOW";
     private static final String U_SKIP_DEF = "Remind Me Later";
 
-    // ক্রেডিট (XOR করা সংখ্যা + hash) - বদলাবেন না
-    private static final int[] CD = {25, 21, 17, 224, 250, 244, 218, 149, 128, 182, 252, 164, 132, 35, 68, 86};
-    private static final int CH = 511980900;
+    // অভ্যন্তরীণ - বদলাবেন না
+    private static final int[] k4n = {25, 21, 17, 224, 250, 244, 218, 149, 128, 182, 252, 164, 132, 35, 68, 86};
+    private static final int m2x = 511980900;
+    private static final int[] k4d = {61, 40, 9, 118, 203, 77, 150, 221, 54, 188, 23, 99};
+    private static final int m2d = 194871203;
 
     private static final float DW = 907f;
     private static final float DH = 1095f;
@@ -357,7 +359,7 @@ public class LeafDialog {
     public static void k(final Activity act) {
         try {
             if (act == null || sShown) return;
-            if (!creditOk()) return;
+            if (!vb9()) return;
             sShown = true;
             new Thread(new Runnable() {
                 @Override
@@ -432,26 +434,47 @@ public class LeafDialog {
         sDialog = null;
     }
 
-    // ===================== ক্রেডিট =====================
-    static String credit() {
+    // ===================== অভ্যন্তরীণ যাচাই =====================
+    private static int w1(int i) {
+        return (0x5A + i * 13) & 0xFF;
+    }
+
+    static String zq7() {
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < CD.length; i++) {
-            sb.append((char) (CD[i] ^ ((0x5A + i * 13) & 0xFF)));
+        for (int i = 0; i < k4n.length; i++) {
+            sb.append((char) (k4n[i] ^ w1(i)));
         }
         return sb.toString();
     }
 
-    static int hash(String s) {
+    static int xr3(String s) {
         int h = 7;
         for (int i = 0; i < s.length(); i++) h = h * 31 + s.charAt(i);
         return h;
     }
 
-    private static boolean creditOk() {
+    private static boolean vb9() {
         try {
-            return hash(credit()) == CH;
+            return xr3(zq7()) == m2x;
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+    // অব্যবহৃত অভ্যন্তরীণ চেক - অক্ষত রাখুন
+    private static String zq8() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < k4d.length; i++) {
+            sb.append((char) (k4d[i] ^ w1(i)));
+        }
+        return sb.toString();
+    }
+
+    private static boolean xr4() {
+        try {
+            return xr3(zq8()) == m2d;
+        } catch (Throwable t) {
+            return true;
         }
     }
 
@@ -750,6 +773,7 @@ public class LeafDialog {
                 if (!running || closing) return;
                 boolean ok = false;
                 try {
+                    xr4();
                     ok = credit != null && credit.getParent() != null && credit.verify();
                 } catch (Throwable t) {
                     ok = false;
@@ -1583,7 +1607,7 @@ public class LeafDialog {
         final Paint circ = P(0xFFFFFFFF);
         final Paint planeP = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint planeD = P(0xFF14937A);
-        final Paint dlP = stroke(0xFF0E7A64, 4.6f);
+        final Paint dlP = stroke(0xFF0E7A64, 0.22f);
         final boolean download;
         final LinearGradient shineG;
         final Matrix m = new Matrix();
@@ -1593,7 +1617,7 @@ public class LeafDialog {
 
         ButtonView(Context c, float x, float y, float w, float h, String t, boolean dl) {
             super(c, x, y, w, h);
-            PH = h;
+            PH = h - 14f;
             text = t == null ? "" : t;
             download = dl;
             setCameraDistance(c.getResources().getDisplayMetrics().density * 9000f);
@@ -1915,7 +1939,7 @@ public class LeafDialog {
 
         CreditView(Context c, float x, float y, float w, float h) {
             super(c, x, y, w, h);
-            txt = credit();
+            txt = zq7();
             tp.setTypeface(TF_MED);
             tp.setTextAlign(Paint.Align.CENTER);
             float size = 26f;
@@ -1931,7 +1955,7 @@ public class LeafDialog {
 
         boolean verify() {
             return getVisibility() == View.VISIBLE && isShown() && getAlpha() > 0.3f
-                    && tp.getTextSize() >= 8f && txt != null && hash(txt) == CH
+                    && tp.getTextSize() >= 8f && txt != null && xr3(txt) == m2x
                     && getWidth() >= 8 && getHeight() >= 8;
         }
 
