@@ -817,7 +817,7 @@ public class LeafDialog {
                 String[] lg = dec.data.log;
                 for (int i = 0; i < 4; i++) {
                     String txt = i < lg.length ? lg[i] : "";
-                    rows[i] = new FeatureRow(c, 145f, 0f, 627f, 52f, txt, 4 + i);
+                    rows[i] = new FeatureRow(c, 145f, 0f, 627f, 48f, txt, 4 + i);
                 }
 
                 btn = new ButtonView(c, 185f, 846f, 539f, 90f, nz(dec.data.btn, U_BTN_DEF), true);
@@ -926,14 +926,29 @@ public class LeafDialog {
         void layoutRows() {
             int n = 0;
             for (int i = 0; i < 4; i++) if (rows[i].getVisibility() != View.GONE) n++;
-            float anchor = mode == MODE_UPDATE ? 715f : 493f;
-            float gap = mode == MODE_UPDATE ? 56f : 79.3f;
+            if (n == 0) return;
             int k = 0;
-            for (int i = 0; i < 4; i++) {
-                if (rows[i].getVisibility() == View.GONE) continue;
-                float cy = anchor + (4 - n) * gap / 2f + k * gap;
-                rows[i].dy = cy - rows[i].dh / 2f;
-                k++;
+            if (mode == MODE_UPDATE) {
+                float anchor = 715f;
+                float gap = 56f;
+                float rh = rows[0].dh;
+                float span = (n - 1) * gap + rh;
+                float top = anchor - span / 2f;
+                for (int i = 0; i < 4; i++) {
+                    if (rows[i].getVisibility() == View.GONE) continue;
+                    float cy = top + rh / 2f + k * gap;
+                    rows[i].dy = cy - rows[i].dh / 2f;
+                    k++;
+                }
+            } else {
+                float anchor = 493f;
+                float gap = 79.3f;
+                for (int i = 0; i < 4; i++) {
+                    if (rows[i].getVisibility() == View.GONE) continue;
+                    float cy = anchor + (4 - n) * gap / 2f + k * gap;
+                    rows[i].dy = cy - rows[i].dh / 2f;
+                    k++;
+                }
             }
         }
 
@@ -1568,26 +1583,33 @@ public class LeafDialog {
 
         @Override
         void paint(Canvas c, long now) {
-            float pulse = 1f + 0.07f * (float) Math.sin(now * 0.004 + type * 1.3);
             c.save();
             c.translate(40f, dh / 2f);
-            float k = 22f * pulse;
-            c.scale(k, k);
-            if (type == 0) {
-                c.drawPath(SHIELD, fillP);
-                c.drawPath(CHECK, whiteS);
-            } else if (type == 1) {
-                c.drawPath(PLANE_A, fillP);
-                c.drawPath(PLANE_B, darkP);
-            } else if (type == 2) {
-                c.drawPath(GEM, fillP);
-                c.drawPath(FACETS, facetP);
-            } else if (type == 3) {
-                c.scale(1.15f, 1.15f);
-                c.drawPath(INF, strokeP);
-            } else {
+            if (type >= 4) {
+                float cpulse = 1f + 0.16f * Math.max(0f, (float) Math.sin(now * 0.0022 + type * 1.7));
+                float rot = (float) Math.sin(now * 0.0017 + type * 1.1) * 8f;
+                c.rotate(rot);
+                float k = 22f * cpulse;
+                c.scale(k, k);
                 c.drawCircle(0f, 0f, 0.92f, fillP);
                 c.drawPath(CHECK, whiteS);
+            } else {
+                float pulse = 1f + 0.07f * (float) Math.sin(now * 0.004 + type * 1.3);
+                float k = 22f * pulse;
+                c.scale(k, k);
+                if (type == 0) {
+                    c.drawPath(SHIELD, fillP);
+                    c.drawPath(CHECK, whiteS);
+                } else if (type == 1) {
+                    c.drawPath(PLANE_A, fillP);
+                    c.drawPath(PLANE_B, darkP);
+                } else if (type == 2) {
+                    c.drawPath(GEM, fillP);
+                    c.drawPath(FACETS, facetP);
+                } else {
+                    c.scale(1.15f, 1.15f);
+                    c.drawPath(INF, strokeP);
+                }
             }
             c.restore();
             c.drawText(text, 86f, baseY, tp);
