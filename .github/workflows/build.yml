@@ -1,57 +1,34 @@
-name: Build classes.dex
-
+name: Build DEX
 on:
   push:
-    paths-ignore:
-      - 'output/**'
+    paths: ['**.java', '.github/workflows/build.yml']
   workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Compile Java and make classes.dex
+      - name: Build classes.dex
         run: |
-          set -e
-          PLAT=$(ls "$ANDROID_HOME/platforms" | sort -V | tail -1)
-          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
-          ANDROID_JAR="$ANDROID_HOME/platforms/$PLAT/android.jar"
-          echo "Using platform $PLAT and build-tools $BT"
-          rm -rf build
-          mkdir -p build/classes build/dex
-          javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options \
-            -cp "$ANDROID_JAR" -d build/classes $(find classes -name '*.java')
-          "$ANDROID_HOME/build-tools/$BT/d8" --release --min-api 21 \
-            --lib "$ANDROID_JAR" --output build/dex $(find build/classes -name '*.class')
-          ls -l build/dex
-
-      - name: Copy result to output folder
-        run: |
-          mkdir -p output
-          cp build/dex/classes.dex output/classes.dex
-
-      - name: Upload as artifact
-        uses: actions/upload-artifact@v4
+          SDK=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+          JAR=$(ls -d $SDK/platforms/android-*/android.jar | sort -V | tail -1)
+          D8=$(ls -d $SDK/build-tools/*/d8 | sort -V | tail -1)
+          mkdir -p obj output
+          javac -encoding UTF-8 -source 8 -target 8 -classpath $JAR -d obj $(find . -name '*.java')
+          $D8 --min-api 21 --lib $JAR --output output $(find obj -name '*.class')
+      - uses: actions/upload-artifact@v4
         with:
           name: classes-dex
           path: output/classes.dex
-
-      - name: Save classes.dex into the repository
+      - name: Save dex in repo
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add output/classes.dex
-          git commit -m "Auto build classes.dex" || echo "No changes to commit"
-          git push
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -f output/classes.dex
+          git diff --cached --quiet || (git commit -m "build classes.dex" && git push)

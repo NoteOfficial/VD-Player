@@ -1,0 +1,4 @@
+# বিকল্প পদ্ধতি: MainActivity এর onCreate এর ভেতরে (INTERNET permission থাকতে হবে, .locals অন্তত 1)
+    const-string v0, "https://raw.githubusercontent.com/USERNAME/REPO/main/update.json"
+
+    invoke-static {p0, v0}, La/n/d/hid/tk/UpdateChecker;->check(Landroid/app/Activity;Ljava/lang/String;)V

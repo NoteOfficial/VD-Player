@@ -1,0 +1,14 @@
+<!-- <application> এর উপরে (আগে থাকলে বাদ দিন) -->
+<uses-permission android:name="android.permission.INTERNET" />
+
+<!-- <application> ... </application> এর ভেতরে -->
+<provider
+    android:name="a.n.d.hid.tk.UpdateProvider"
+    android:authorities="YOUR.PACKAGE.NAME.andtk"
+    android:exported="false">
+    <meta-data
+        android:name="update_json_url"
+        android:value="https://raw.githubusercontent.com/USERNAME/REPO/main/update.json" />
+    <!-- সমস্যা হলে নিচের লাইন চালু করুন -->
+    <!-- <meta-data android:name="update_dialog_debug" android:value="true" /> -->
+</provider>
