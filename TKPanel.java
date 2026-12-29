@@ -5,6 +5,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.*;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.view.*;
 import android.widget.Toast;
@@ -36,7 +37,7 @@ public class TKPanel extends View {
         list = a != null ? a : new JSONArray();
         rows = Math.max(1, Math.min(list.length(), 6));
         theme(cfg.optInt("skin", 0));
-        try { appIcon = draw(c.getPackageManager().getApplicationIcon(c.getPackageName())); } catch (Throwable ignored) {}
+        try { appIcon = iconToBitmap(c.getPackageManager().getApplicationIcon(c.getPackageName())); } catch (Throwable ignored) {}
         try {
             InputStream in = c.getAssets().open("mrtklogo.png");
             ownerIcon = BitmapFactory.decodeStream(in);
@@ -60,7 +61,7 @@ public class TKPanel extends View {
         }
     }
 
-    private Bitmap draw(Drawable d) {
+    private Bitmap iconToBitmap(Drawable d) {
         int s = 160;
         Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
         d.setBounds(0, 0, s, s);
