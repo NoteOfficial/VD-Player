@@ -43,10 +43,17 @@ jobs:
           echo "---- checking tools ----"
           test -f "$JAR" && echo "android.jar OK: $JAR" || { echo "MISSING android.jar"; find "$ANDROID_HOME" -maxdepth 3; exit 1; }
           test -f "$D8" && echo "d8 OK: $D8" || { echo "MISSING d8"; find "$ANDROID_HOME" -maxdepth 3; exit 1; }
-          echo "---- java files found ----"
-          find . -name '*.java'
+          echo "---- compiling only our own files (not the whole repo) ----"
+          SRC="TKGate.java TKCore.java TKKey.java TKPanel.java"
+          FILES=""
+          for f in $SRC; do
+            found=$(find . -name "$f" | head -1)
+            test -n "$found" || { echo "MISSING $f"; exit 1; }
+            FILES="$FILES $found"
+          done
+          echo "$FILES"
           mkdir -p obj output
-          javac -encoding UTF-8 -source 8 -target 8 -classpath "$JAR" -d obj $(find . -name '*.java')
+          javac -encoding UTF-8 -source 8 -target 8 -classpath "$JAR" -d obj $FILES
           "$D8" --min-api 21 --lib "$JAR" --output output $(find obj -name '*.class')
           echo "---- build output ----"
           ls -la output
