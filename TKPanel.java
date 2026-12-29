@@ -186,26 +186,26 @@ public class TKPanel extends View {
         Path clip = new Path();
         clip.addPath(shield(74));
         c.clipPath(clip);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f);
-        solid(blend(glowA, 140 + (int) (wave(4) * 55)));
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.2f);
+        solid(blend(Color.WHITE, 190 + (int) (wave(4) * 55)));
         for (int i = -3; i <= 3; i++) {
             float yy = i * 20;
             c.drawPath(poly(-66, yy, -36, yy, -24, yy - 10, 24, yy - 10, 36, yy), p);
-            c.drawCircle(-66, yy, 3 + (i % 2) * 1.4f, p);
-            c.drawCircle(36, yy, 3 + (i % 2) * 1.4f, p);
+            c.drawCircle(-66, yy, 3.6f + (i % 2) * 1.4f, p);
+            c.drawCircle(36, yy, 3.6f + (i % 2) * 1.4f, p);
         }
         c.restore();
         p.setStyle(Paint.Style.FILL);
         // শিল্ডের বাইরে ছড়ানো তার, দুই পাশে, শেষে ছোট বৃত্ত (নোড)
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3f);
         for (int side = -1; side <= 1; side += 2) {
             for (int i = 0; i < 4; i++) {
-                float yy = -54 + i * 36, len = 58 + (i % 2) * 30, bend = 14 + (i % 3) * 8;
-                solid(blend(i % 2 == 0 ? glowA : glowB, 150 + (int) (wave(3, i) * 50)));
+                float yy = -54 + i * 36, len = 56 + (i % 2) * 26, bend = 14 + (i % 3) * 8;
+                solid(blend(i % 2 == 0 ? glowA : glowB, 200 + (int) (wave(3, i) * 45)));
                 Path wire = poly(side * 70, yy, side * (70 + bend), yy - (i % 2 == 0 ? 10 : -10),
                         side * (70 + len), yy - (i % 2 == 0 ? 10 : -10));
                 c.drawPath(wire, p);
-                c.drawCircle(side * (70 + len), yy - (i % 2 == 0 ? 10 : -10), i == 1 ? 5.5f : 3.4f, p);
+                c.drawCircle(side * (70 + len), yy - (i % 2 == 0 ? 10 : -10), i == 1 ? 6f : 3.8f, p);
             }
         }
         p.setStyle(Paint.Style.FILL);
@@ -285,7 +285,7 @@ public class TKPanel extends View {
     private void titleBlock(Canvas c, float cardTop) {
         String s = cfg.optString("headline", "NEW VERSION READY");
         float y = cardTop + 128 + wave(2) * 3;
-        words(s, 50, true, 560);
+        words(s, 62, true, 600);
         for (int i = 5; i > 0; i--) { solid(blend(0xFF000000, 60)); c.drawText(s, 576, y + i, p); }
         float x = (t * 170) % 560;
         p.setShader(new LinearGradient(x, 0, x + 560, 0,
@@ -295,7 +295,7 @@ public class TKPanel extends View {
         c.drawText(s, 576, y, p);
         String sub2 = cfg.optString("subline", "");
         if (sub2.length() > 0) {
-            words(sub2, 24, false, 560);
+            words(sub2, 27, false, 560);
             solid(sub);
             p.setAlpha((int) (220 + wave(2.3f) * 30));
             c.drawText(sub2, 576 + wave(1.5f) * 6, y + 40 + wave(2.2f, 1) * 3, p);
@@ -315,7 +315,7 @@ public class TKPanel extends View {
         iconGlyph(c, i % 4);
         c.restore();
         String s = list.optString(i);
-        words(s, 25, false, 460);
+        words(s, 28, false, 460);
         solid(ink);
         p.setAlpha((int) (255 * in));
         p.setTextAlign(Paint.Align.LEFT);
