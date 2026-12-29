@@ -83,11 +83,13 @@ public class TKPanel extends View {
 
     @Override protected void onDraw(Canvas c) {
         t = (System.currentTimeMillis() - born) / 1000f;
-        float extra = Math.max(0, rows - 4) * 58;
-        float h = 660 + extra;
-        scale = Math.min(getWidth() / 660f, getHeight() / (h + 260));
+        float extra = Math.max(0, rows - 4) * 64;
+        float cardTop = 300, cardHeight = 560 + extra, cardBottom = cardTop + cardHeight;
+        float contentTop = 20, contentBottom = cardBottom + 30;
+        float contentH = contentBottom - contentTop, centerY = (contentTop + contentBottom) / 2f;
+        scale = Math.min(getWidth() / 700f, getHeight() / (contentH + 40));
         ox = getWidth() / 2f - 576 * scale;
-        oy = getHeight() / 2f - (120 + h / 2) * scale;
+        oy = getHeight() / 2f - centerY * scale;
         int dim = (int) (255 * Math.max(0, Math.min(0.92, cfg.optDouble("dim", 0.5))));
         c.drawColor(blend(pageBg, dim));
         c.save();
@@ -102,7 +104,7 @@ public class TKPanel extends View {
         }
 
         float in = ease(t / 0.7f);
-        RectF card = new RectF(264, 320, 888, 320 + 540 + extra);
+        RectF card = new RectF(264, cardTop, 888, cardBottom);
         frame(c, card);     // মেটাল 3D কর্নার ফ্রেম
         glass(c, card);     // ভেতরের কাচের কার্ড
         badge(c, card.top); // শিল্ড + মুকুট + সার্কিট + দুই লোগো
@@ -156,7 +158,7 @@ public class TKPanel extends View {
         float cx = 576, cy = cardTop;
         float pop = ease((t - .25f) / .6f);
         c.save();
-        c.translate(cx, cy - 205 + wave(2.1f) * 6);
+        c.translate(cx, cy - 145 + wave(2.1f) * 6);
         c.scale(pop, pop);
 
         // ডানা
@@ -164,9 +166,11 @@ public class TKPanel extends View {
             c.save();
             c.scale(side, 1);
             c.rotate(wave(3) * 5, 56, 10);
-            fill(40, -30, 150, 24, blend(glowA, 200), blend(glowB, 160));
-            Path wing = poly(40, -18, 150, -40, 134, -6, 150, 10, 110, 2, 120, 26, 70, 18);
+            fill(40, -40, 170, 24, blend(glowA, 215), blend(glowB, 175));
+            Path wing = poly(36, -20, 170, -52, 150, -20, 168, -2, 126, -2, 136, 20, 98, 10, 104, 28, 64, 20);
             c.drawPath(wing, p);
+            solid(blend(Color.WHITE, 90)); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.6f);
+            c.drawPath(wing, p); p.setStyle(Paint.Style.FILL);
             c.restore();
         }
 
@@ -182,15 +186,28 @@ public class TKPanel extends View {
         Path clip = new Path();
         clip.addPath(shield(74));
         c.clipPath(clip);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f);
-        solid(blend(glowA, 150 + (int) (wave(4) * 60)));
-        for (int i = -2; i <= 2; i++) {
-            float yy = i * 26;
-            c.drawPath(poly(-70, yy, -30, yy, -18, yy - 12, 18, yy - 12, 30, yy), p);
-            c.drawCircle(-70, yy, 3.4f, p);
-            c.drawCircle(30, yy, 3.4f, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f);
+        solid(blend(glowA, 140 + (int) (wave(4) * 55)));
+        for (int i = -3; i <= 3; i++) {
+            float yy = i * 20;
+            c.drawPath(poly(-66, yy, -36, yy, -24, yy - 10, 24, yy - 10, 36, yy), p);
+            c.drawCircle(-66, yy, 3 + (i % 2) * 1.4f, p);
+            c.drawCircle(36, yy, 3 + (i % 2) * 1.4f, p);
         }
         c.restore();
+        p.setStyle(Paint.Style.FILL);
+        // শিল্ডের বাইরে ছড়ানো তার, দুই পাশে, শেষে ছোট বৃত্ত (নোড)
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f);
+        for (int side = -1; side <= 1; side += 2) {
+            for (int i = 0; i < 4; i++) {
+                float yy = -54 + i * 36, len = 58 + (i % 2) * 30, bend = 14 + (i % 3) * 8;
+                solid(blend(i % 2 == 0 ? glowA : glowB, 150 + (int) (wave(3, i) * 50)));
+                Path wire = poly(side * 70, yy, side * (70 + bend), yy - (i % 2 == 0 ? 10 : -10),
+                        side * (70 + len), yy - (i % 2 == 0 ? 10 : -10));
+                c.drawPath(wire, p);
+                c.drawCircle(side * (70 + len), yy - (i % 2 == 0 ? 10 : -10), i == 1 ? 5.5f : 3.4f, p);
+            }
+        }
         p.setStyle(Paint.Style.FILL);
 
         // কেন্দ্রে বৃত্ত — এখানেই দুই লোগো পালাক্রমে
@@ -198,20 +215,27 @@ public class TKPanel extends View {
         boolean showOwner = cyc > 2.5f;
         float f = showOwner ? ease((cyc - 2.5f) / .5f) : ease((2.5f - cyc) / .5f);
         if (cyc > 4.6f) f = ease((5f - cyc) / .4f);
-        solid(0xFFCDA23A); c.drawCircle(0, -4, 46, p);
-        solid(0xFFF4DE9B); c.drawCircle(0, -4, 40, p);
         c.save();
-        c.clipPath(circlePath(0, -4, 38));
+        c.translate(0, -4);
+        solid(0xFFB9821F); c.drawPath(medal(50, 12, .09f), p);
+        fill(-48, -48, 48, 48, 0xFFFFE9A8, 0xFFC9962B);
+        c.drawPath(medal(47, 12, .09f), p);
+        solid(0xFFEFD48A); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2);
+        c.drawCircle(0, 0, 41, p); p.setStyle(Paint.Style.FILL);
+        solid(0xFFF4DE9B); c.drawCircle(0, 0, 39, p);
+        c.restore();
+        c.save();
+        c.clipPath(circlePath(0, -4, 36));
         Bitmap bmp = showOwner ? ownerIcon : appIcon;
         if (bmp != null) {
             c.save();
             c.scale(f, f, 0, -4);
-            RectF dst = new RectF(-38, -42, 38, 34);
+            RectF dst = new RectF(-36, -40, 36, 32);
             c.drawBitmap(bmp, null, dst, p);
             c.restore();
         } else {
             solid(0xFF2E3550);
-            c.drawCircle(0, -4, 38, p);
+            c.drawCircle(0, -4, 36, p);
         }
         c.restore();
 
@@ -219,16 +243,26 @@ public class TKPanel extends View {
         c.save();
         c.translate(0, -118 + wave(2.4f) * 5);
         c.rotate(wave(1.8f) * 5);
-        fill(-42, -38, 42, 30, 0xFFFFE9A8, 0xFFC9962B);
+        fill(-52, -40, 52, 32, 0xFFFFE9A8, 0xFFC9962B);
         c.drawPath(crown(0), p);
-        solid(0xFFEFE6D2);
-        for (int[] d : new int[][]{{-46, -24}, {0, -42}, {46, -24}}) c.drawCircle(d[0], d[1], 7, p);
-        solid(blend(glowB, 230)); c.drawPath(poly(0, -4, 8, 8, 0, 20, -8, 8), p);
+        solid(0xFFD9A635); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2);
+        c.drawPath(crown(0), p); p.setStyle(Paint.Style.FILL);
+        solid(0xFFFFF3CF);
+        for (int[] d : new int[][]{{-52, -4}, {-34, -24}, {0, -40}, {34, -24}, {52, -4}})
+            c.drawCircle(d[0], d[1], d[1] == -40 ? 7.5f : 6f, p);
+        fill(0, 24, 0, 40, 0xFFE8B23A, 0xFFB9821F);
+        c.drawRoundRect(new RectF(-52, 24, 52, 40), 4, 4, p);
+        solid(blend(glowB, 235)); c.drawPath(poly(0, -2, 7, 8, 0, 22, -7, 8), p);
+        solid(blend(Color.WHITE, 200)); c.drawCircle(-2, 2, 2, p);
         c.restore();
 
         // ব্যানার রিবন
         c.save();
-        c.translate(0, 96);
+        c.translate(0, 100);
+        for (int side = -1; side <= 1; side += 2) {   // ঝুলন্ত ফ্ল্যাগ-টেইল
+            solid(blend(side < 0 ? glowA : glowB, 230));
+            c.drawPath(poly(side * 96, -14, side * 122, -4, side * 100, 4, side * 112, 14, side * 90, 10), p);
+        }
         Path rib = poly(-96, -16, 96, -16, 96, 16, 60, 10, 0, 16, -60, 10);
         fill(-96, -16, 96, 16, blend(glowA, 255), blend(glowB, 255));
         c.drawPath(rib, p);
@@ -256,6 +290,7 @@ public class TKPanel extends View {
         float x = (t * 170) % 560;
         p.setShader(new LinearGradient(x, 0, x + 560, 0,
                 new int[]{glowA, ink, glowB, glowA}, null, Shader.TileMode.REPEAT));
+        p.setAlpha(255);
         p.setShadowLayer(12 + wave(3) * 6, 0, 0, glowA);
         c.drawText(s, 576, y, p);
         String sub2 = cfg.optString("subline", "");
@@ -281,8 +316,7 @@ public class TKPanel extends View {
         c.restore();
         String s = list.optString(i);
         words(s, 25, false, 460);
-        float gx = (t * 240 + 600 - i * 90) % 900 + 150;
-        p.setShader(new LinearGradient(gx, 0, gx + 140, 40, new int[]{ink, blend(glowA, 255), blend(glowB, 255), ink}, null, Shader.TileMode.CLAMP));
+        solid(ink);
         p.setAlpha((int) (255 * in));
         p.setTextAlign(Paint.Align.LEFT);
         c.drawText(s, 399, y + 9, p);
@@ -430,7 +464,22 @@ public class TKPanel extends View {
         for (int i = 2; i < v.length; i += 2) q.lineTo(v[i], v[i + 1]);
         q.close(); return q;
     }
-    private static Path crown(float d) { return poly(-38, 32 + d, -50, -22 + d, -20, -2 + d, 0, -42 + d, 20, -2 + d, 50, -22 + d, 38, 32 + d); }
+    private static Path crown(float d) {
+        return poly(-44, 30 + d, -52, -4 + d, -34, 8 + d, -22, -24 + d, -9, 2 + d, 0, -40 + d,
+                9, 2 + d, 22, -24 + d, 34, 8 + d, 52, -4 + d, 44, 30 + d);
+    }
+    private static Path medal(float r, int bumps, float wobble) {
+        Path q = new Path();
+        int n = bumps * 6;
+        for (int i = 0; i <= n; i++) {
+            double a = i * 2 * Math.PI / n;
+            float rad = (float) (r * (1 + wobble * Math.cos(bumps * a)));
+            float x = (float) (Math.cos(a) * rad), y = (float) (Math.sin(a) * rad);
+            if (i == 0) q.moveTo(x, y); else q.lineTo(x, y);
+        }
+        q.close();
+        return q;
+    }
     private static Path shield(float h) {
         float w = h * .8f;
         Path q = new Path();
