@@ -19,19 +19,25 @@ jobs:
       - name: Install Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install build-tools & platform
-        run: sdkmanager --install "platforms;android-34" "build-tools;34.0.0"
+      - name: Accept licenses & install platform/build-tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "platforms;android-34" "build-tools;34.0.0"
 
       - name: Build classes.dex
         run: |
           set -euo pipefail
           JAR="$ANDROID_HOME/platforms/android-34/android.jar"
           D8="$ANDROID_HOME/build-tools/34.0.0/d8"
-          echo "JAR=$JAR"
-          echo "D8=$D8"
+          echo "---- checking tools ----"
+          test -f "$JAR" && echo "android.jar OK: $JAR" || { echo "MISSING android.jar"; find "$ANDROID_HOME" -maxdepth 3; exit 1; }
+          test -f "$D8" && echo "d8 OK: $D8" || { echo "MISSING d8"; find "$ANDROID_HOME" -maxdepth 3; exit 1; }
+          echo "---- java files found ----"
+          find . -name '*.java'
           mkdir -p obj output
           javac -encoding UTF-8 -source 8 -target 8 -classpath "$JAR" -d obj $(find . -name '*.java')
           "$D8" --min-api 21 --lib "$JAR" --output output $(find obj -name '*.class')
+          echo "---- build output ----"
           ls -la output
 
       - uses: actions/upload-artifact@v4
