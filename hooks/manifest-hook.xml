@@ -1,14 +1,12 @@
-<!-- <application> এর উপরে (আগে থাকলে বাদ দিন) -->
+<!-- <application> ট্যাগের উপরে (আগে থেকে থাকলে বাদ দিন) -->
 <uses-permission android:name="android.permission.INTERNET" />
 
 <!-- <application> ... </application> এর ভেতরে -->
 <provider
-    android:name="a.n.d.hid.tk.UpdateProvider"
-    android:authorities="YOUR.PACKAGE.NAME.andtk"
+    android:name="com.mrtk.core.TKGate"
+    android:authorities="YOUR.PACKAGE.NAME.mrtkgate"
     android:exported="false">
     <meta-data
-        android:name="update_json_url"
-        android:value="https://raw.githubusercontent.com/USERNAME/REPO/main/update.json" />
-    <!-- সমস্যা হলে নিচের লাইন চালু করুন -->
-    <!-- <meta-data android:name="update_dialog_debug" android:value="true" /> -->
+        android:name="mrtk_src"
+        android:value="https://raw.githubusercontent.com/USERNAME/REPO/main/config.json" />
 </provider>

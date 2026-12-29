@@ -1,4 +1,5 @@
-# বিকল্প পদ্ধতি: MainActivity এর onCreate এর ভেতরে (INTERNET permission থাকতে হবে, .locals অন্তত 1)
-    const-string v0, "https://raw.githubusercontent.com/USERNAME/REPO/main/update.json"
+# বিকল্প: manifest-hook ব্যবহার না করলে MainActivity এর onCreate এ এই দুই লাইন বসান
+# (আগে থেকে INTERNET permission থাকতে হবে)
+    const-string v0, "https://raw.githubusercontent.com/USERNAME/REPO/main/config.json"
 
-    invoke-static {p0, v0}, La/n/d/hid/tk/UpdateChecker;->check(Landroid/app/Activity;Ljava/lang/String;)V
+    invoke-static {p0, v0}, Lcom/mrtk/core/TKCore;->mrtk(Landroid/app/Activity;Ljava/lang/String;)V

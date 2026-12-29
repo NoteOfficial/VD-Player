@@ -1,13 +1,14 @@
-package a.n.d.hid.tk;
+package com.mrtk.core;
 
-import android.content.*;
+import android.content.ContentProvider;
+import android.content.ContentValues;
 import android.database.Cursor;
 import android.net.Uri;
 
-/** অ্যাপ খুললেই নিজে থেকে চালু হয় */
-public class UpdateProvider extends ContentProvider {
+/** অ্যাপ খুলতেই নিজে থেকে চালু হয়, অন্য কোথাও ডাকার দরকার নেই */
+public class TKGate extends ContentProvider {
     @Override public boolean onCreate() {
-        try { UpdateChecker.init(getContext()); } catch (Throwable ignored) {}
+        try { TKCore.boot(getContext()); } catch (Throwable ignored) {}
         return true;
     }
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }
