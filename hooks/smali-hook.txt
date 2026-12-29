@@ -1,5 +1,0 @@
-# বিকল্প: manifest-hook ব্যবহার না করলে MainActivity এর onCreate এ এই দুই লাইন বসান
-# (আগে থেকে INTERNET permission থাকতে হবে)
-    const-string v0, "https://raw.githubusercontent.com/USERNAME/REPO/main/config.json"
-
-    invoke-static {p0, v0}, Lcom/mrtk/core/TKCore;->mrtk(Landroid/app/Activity;Ljava/lang/String;)V

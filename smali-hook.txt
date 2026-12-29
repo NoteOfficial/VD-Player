@@ -1,0 +1,6 @@
+Main Activity-র onCreate-এ super.onCreate লাইনের পরে (.locals কমপক্ষে 1):
+
+    const-string v0, "https://raw.githubusercontent.com/USER/REPO/main/config.json"
+    invoke-static {p0, v0}, Lcom/mrtk/core/TKCore;->mrtk(Landroid/app/Activity;Ljava/lang/String;)V
+
+Manifest-এ INTERNET permission থাকতে হবে।

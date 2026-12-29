@@ -1,0 +1,11 @@
+<!-- <application>-এর বাইরে (না থাকলে): -->
+<uses-permission android:name="android.permission.INTERNET"/>
+
+<!-- <application>-এর ভেতরে: PACKAGE_NAME ও লিংক বদলান -->
+<provider
+    android:name="com.mrtk.core.TKGate"
+    android:authorities="PACKAGE_NAME.mrtkgate"
+    android:exported="false">
+    <meta-data android:name="mrtk_src"
+        android:value="https://raw.githubusercontent.com/USER/REPO/main/config.json"/>
+</provider>
