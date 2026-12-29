@@ -25,7 +25,7 @@ public class TKPanel extends View {
     private final JSONArray list;
     private final int rows;
     private final long born = System.currentTimeMillis();
-    private final java.util.List<float[]> taps = new java.util.ArrayList<float[]>();   // x,y,startTime
+    private final java.util.List<float[]> taps = new java.util.ArrayList<float[]>();   // x,y,startTime,seed
     private Bitmap appIcon, ownerIcon;
     private float scale, ox, oy, t;
     private boolean pressed;
@@ -156,7 +156,7 @@ public class TKPanel extends View {
         float cx = 576, cy = cardTop;
         float pop = ease((t - .25f) / .6f);
         c.save();
-        c.translate(cx, cy - 170 + wave(2.1f) * 6);
+        c.translate(cx, cy - 205 + wave(2.1f) * 6);
         c.scale(pop, pop);
 
         // ডানা
@@ -250,7 +250,7 @@ public class TKPanel extends View {
 
     private void titleBlock(Canvas c, float cardTop) {
         String s = cfg.optString("headline", "NEW VERSION READY");
-        float y = cardTop + 150 + wave(2) * 3;
+        float y = cardTop + 128 + wave(2) * 3;
         words(s, 50, true, 560);
         for (int i = 5; i > 0; i--) { solid(blend(0xFF000000, 60)); c.drawText(s, 576, y + i, p); }
         float x = (t * 170) % 560;
@@ -268,7 +268,7 @@ public class TKPanel extends View {
     }
 
     private void itemRow(Canvas c, float cardTop, int i) {
-        float y = cardTop + 220 + i * 58, in = ease((t - 0.35f - i * 0.12f) / 0.45f), w = wave(3, i);
+        float y = cardTop + 210 + i * 64, in = ease((t - 0.35f - i * 0.12f) / 0.45f), w = wave(3, i);
         c.save();
         c.translate((1 - in) * 110 + wave(2.2f, i * 1.3f) * 5, wave(3, i * 1.1f) * 3);
         solid(glowA); p.setAlpha((int) (40 + wave(3, i) * 28));
@@ -313,17 +313,17 @@ public class TKPanel extends View {
 
     private void actionBtn(Canvas c, float top) {
         float k = pressed ? .95f : 1 + wave(3.2f) * .018f;
-        btn.set(314, top, 838, top + 76);
+        btn.set(300, top, 852, top + 84);
         c.save();
         c.scale(k, k, 576, top + 38);
         for (int i = 6; i > 0; i--)
             stroke(c, btn, 38, i * 5, new LinearGradient(314, 0, 838, 0, glowA, glowB, Shader.TileMode.CLAMP), 16);
         solid(blend(0xFF000000, 120));
-        c.drawRoundRect(new RectF(314, top + 6, 838, top + 83), 38, 38, p);
+        c.drawRoundRect(new RectF(300, top + 7, 852, top + 92), 40, 40, p);
         fill(314, 0, 838, 0, glowA, glowB);
         c.drawRoundRect(btn, 38, 38, p);
         fill(0, top, 0, top + 40, blend(Color.WHITE, 120), blend(Color.WHITE, 0));
-        c.drawRoundRect(new RectF(326, top + 5, 826, top + 38), 18, 18, p);
+        c.drawRoundRect(new RectF(314, top + 6, 838, top + 42), 20, 20, p);
         c.save();
         Path clip = new Path(); clip.addRoundRect(btn, 38, 38, Path.Direction.CW); c.clipPath(clip);
         float x = 200 + (t * 320) % 900;
@@ -331,7 +331,7 @@ public class TKPanel extends View {
         c.drawPath(poly(x, top + 80, x + 45, top - 4, x + 85, top - 4, x + 40, top + 80), p);
         c.restore();
         String s = cfg.optString("action", "GET IT NOW");
-        words(s, 29, true, 400);
+        words(s, 31, true, 420);
         float half = p.measureText(s) / 2;
         solid(Color.WHITE); p.setShadowLayer(6, 0, 3, 0x99202060);
         c.drawText(s, 556, top + 49 + wave(5) * 2, p);
@@ -341,19 +341,48 @@ public class TKPanel extends View {
         c.restore();
     }
 
-    // ---------- টাস/টাচ করলেই রিপল, মিলিয়ে বড় হয়ে মিলিয়ে যায় ----------
+    // ---------- টাস করলেই কাচ ভাঙার মতো ইফেক্ট: ঝিলিক + ফাটল + ছোট কাচের কণা ----------
     private void ripples(Canvas c) {
         for (int i = taps.size() - 1; i >= 0; i--) {
             float[] r = taps.get(i);
             float age = t - r[2];
-            if (age > 0.6f) { taps.remove(i); continue; }
-            float f = age / 0.6f;
-            solid(glowA);
-            p.setAlpha((int) (160 * (1 - f)));
+            if (age > 0.55f) { taps.remove(i); continue; }
+            float f = age / 0.55f, ease = 1 - (1 - f) * (1 - f);
+            float x = r[0], y = r[1], seed = r[3];
+
+            solid(Color.WHITE);                                   // প্রথম ঝিলিক
+            p.setAlpha((int) (210 * (1 - f) * (1 - f)));
+            c.drawCircle(x, y, 16 * (1 - f * .5f) + 3, p);
+
             p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(4 * (1 - f) + 1);
-            c.drawCircle(r[0], r[1], 10 + f * 70, p);
+            for (int k = 0; k < 9; k++) {                          // ফাটলের রেখা (crack lines)
+                double ang = Math.toRadians(seed + k * 40 + (k % 2) * 14);
+                float len = 14 + ease * (78 + (k % 3) * 14);
+                float mx = x + (float) Math.cos(ang) * len * .55f + (float) Math.sin(ang * 3) * 6;
+                float my = y + (float) Math.sin(ang) * len * .55f + (float) Math.cos(ang * 3) * 6;
+                float ex = x + (float) Math.cos(ang) * len;
+                float ey = y + (float) Math.sin(ang) * len;
+                solid(k % 2 == 0 ? glowA : glowB);
+                p.setAlpha((int) (175 * (1 - f)));
+                p.setStrokeWidth(2.6f * (1 - f) + .6f);
+                Path crack = poly(x, y, mx, my);
+                crack.lineTo(ex, ey);
+                c.drawPath(crack, p);
+            }
             p.setStyle(Paint.Style.FILL);
+            for (int k = 0; k < 7; k++) {                          // উড়ে যাওয়া কাচের কণা
+                double ang = Math.toRadians(seed * 1.7 + k * 51);
+                float dist = ease * (26 + (k % 4) * 11);
+                float px = x + (float) Math.cos(ang) * dist, py = y + (float) Math.sin(ang) * dist - ease * 14;
+                solid(k % 2 == 0 ? glowA : Color.WHITE);
+                p.setAlpha((int) (200 * (1 - f)));
+                float sz = (1 - f) * (3.2f + k % 3);
+                c.save();
+                c.translate(px, py);
+                c.rotate((float) ang * 60 + f * 180);
+                c.drawRect(-sz, -sz * .5f, sz, sz * .5f, p);
+                c.restore();
+            }
         }
     }
 
@@ -362,7 +391,7 @@ public class TKPanel extends View {
         boolean hit = btn.contains(lx, ly);
         if (e.getAction() == MotionEvent.ACTION_DOWN) {
             pressed = hit;
-            taps.add(new float[]{lx, ly, t});
+            taps.add(new float[]{lx, ly, t, (lx * 7 + ly * 13) % 360});
         } else if (e.getAction() == MotionEvent.ACTION_UP) {
             if (pressed && hit) {
                 try {
