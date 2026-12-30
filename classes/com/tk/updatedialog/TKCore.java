@@ -747,6 +747,7 @@ public class TKCore {
                 fadePaint.setShader(new LinearGradient(
                         0, cardRect.top + headerH * 0.55f, 0, cardRect.top + headerH,
                         new int[]{Color.TRANSPARENT, Color.parseColor("#0F1523")},
+                        new float[]{0f, 1f},
                         Shader.TileMode.CLAMP
                 ));
                 canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.55f, cardRect.right, cardRect.top + headerH + 2, fadePaint);
@@ -776,6 +777,7 @@ public class TKCore {
                 scrimPaint.setShader(new RadialGradient(
                         cardRect.centerX(), cardRect.top + headerH * 0.82f, cardRect.width() * 0.55f,
                         new int[]{Color.argb(72, 15, 23, 42), Color.TRANSPARENT},
+                        new float[]{0f, 1f},
                         Shader.TileMode.CLAMP
                 ));
                 canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.55f, cardRect.right, cardRect.top + headerH + 14, scrimPaint);
@@ -949,6 +951,7 @@ public class TKCore {
             podPaint.setShader(new LinearGradient(
                     podRect.left, podRect.top, podRect.right, podRect.bottom,
                     new int[]{Color.parseColor("#FDE68A"), Color.parseColor("#D97706"), Color.parseColor("#92400E")},
+                    new float[]{0f, 0.5f, 1f},
                     Shader.TileMode.CLAMP
             ));
             canvas.drawOval(podRect, podPaint);
