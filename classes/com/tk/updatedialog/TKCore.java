@@ -787,8 +787,6 @@ public class TKCore {
             this.isDark = isDark;
             setWillNotDraw(false);
 
-        private int d(float v) { return dp(getContext(), v); }
-
             setLayerType(LAYER_TYPE_SOFTWARE, null);
 
             borderPaint.setStyle(Paint.Style.STROKE);
@@ -1182,8 +1180,6 @@ public class TKCore {
             }
             setWillNotDraw(false);
 
-        private int d(float v) { return dp(getContext(), v); }
-
             setLayerType(LAYER_TYPE_SOFTWARE, null);
 
             ringPaint.setStyle(Paint.Style.STROKE);
@@ -1198,6 +1194,8 @@ public class TKCore {
             apkTextPaint.setTypeface(Typeface.DEFAULT_BOLD);
             apkTextPaint.setTextAlign(Paint.Align.CENTER);
         }
+
+        private int d(float v) { return dp(getContext(), v); }
 
         @Override
         protected void onAttachedToWindow() {
@@ -1423,6 +1421,8 @@ public class TKCore {
             borderPaint.setStyle(Paint.Style.STROKE);
             borderPaint.setStrokeWidth(dp(context, 1.6f));
         }
+
+        private int d(float v) { return dp(getContext(), v); }
 
         @Override
         protected void onAttachedToWindow() {
