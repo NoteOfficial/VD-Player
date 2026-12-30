@@ -194,22 +194,18 @@ jobs:
               build_tmp/aligned.apk
             rm -f my-upload-key.jks
           else
-            echo "No upload keystore secrets: building optimized release APK signed with the debug key..."
-            rm -f my-upload-key.jks
-            keytool -importkeystore -noprompt \
-              -srckeystore debug.keystore -srcstorepass android -srcalias androiddebugkey -srckeypass android \
-              -destkeystore my-upload-key.jks -deststorepass android -destalias upload -destkeypass android
-            KEYSTORE_PATH="$(pwd)/my-upload-key.jks" STORE_PASSWORD=android KEY_PASSWORD=android gradle :app:assembleRelease \
+            echo "Building signed APK (debug keystore, v1 + v2 + v3 signatures)..."
+            gradle :app:assembleDebug \
               --no-daemon \
               --no-configuration-cache \
               --max-workers=2 \
               --stacktrace \
               "-Dorg.gradle.jvmargs=-Xmx3584m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
-            "$ZIPALIGN" -p -f 4 app/build/outputs/apk/release/app-release.apk build_tmp/aligned.apk
+            "$ZIPALIGN" -p -f 4 app/build/outputs/apk/debug/app-debug.apk build_tmp/aligned.apk
             "$APKSIGNER" sign \
-              --ks my-upload-key.jks \
+              --ks debug.keystore \
               --ks-pass pass:android \
-              --ks-key-alias upload \
+              --ks-key-alias androiddebugkey \
               --key-pass pass:android \
               --min-sdk-version 21 \
               --v1-signing-enabled true \
@@ -217,7 +213,6 @@ jobs:
               --v3-signing-enabled true \
               --out dist/VD-Player-v1.0.0.apk \
               build_tmp/aligned.apk
-            rm -f my-upload-key.jks
           fi
 
           rm -f .env

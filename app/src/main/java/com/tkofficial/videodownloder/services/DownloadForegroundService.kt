@@ -97,6 +97,17 @@ class DownloadForegroundService : Service() {
         return START_NOT_STICKY
     }
 
+    /** Android 15+ limits dataSync services; the app crashes unless the service stops here. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        (applicationContext as? DownloaderVaApp)?.container?.downloadEngine?.let {
+            it.fgsTimedOut = true
+            it.pauseAll()
+        }
+        releaseWakeLock()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         // Keep active downloads running even when user swipes the app from Recents.
         super.onTaskRemoved(rootIntent)

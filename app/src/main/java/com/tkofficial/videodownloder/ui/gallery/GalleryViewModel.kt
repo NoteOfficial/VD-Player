@@ -408,7 +408,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             val oldFile = File(item.filePath)
             val ext = oldFile.extension.ifBlank { FormatUtils.extensionFromMime(item.mimeType) }
             val safeFileName = FormatUtils.sanitizeFileName(clean, ext)
-            val newFile = File(oldFile.parentFile ?: FormatUtils.getAppMediaRoot(app), safeFileName)
+            val parent = oldFile.parentFile ?: FormatUtils.getAppMediaRoot(app)
+            val desired = File(parent, safeFileName)
+            val newFile = if (desired == oldFile) oldFile else FormatUtils.resolveUniqueFile(parent, safeFileName)
             if (oldFile.exists()) oldFile.renameTo(newFile)
             val newUri = runCatching {
                 FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", newFile).toString()
@@ -491,10 +493,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun shareItem(item: DownloadedMediaEntity) {
         val file = item.filePath.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
-        val shareUri = if (file != null) {
-            FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
-        } else {
-            runCatching { Uri.parse(item.contentUri) }.getOrNull()
+        // Device media lives outside FileProvider paths, so prefer its MediaStore URI.
+        val storedUri = item.contentUri.takeIf { it.startsWith("content://") }?.let { Uri.parse(it) }
+        val shareUri = storedUri ?: file?.let {
+            runCatching { FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", it) }.getOrNull()
         }
         if (shareUri == null) {
             viewModelScope.launch {

@@ -65,21 +65,33 @@ class FileManagerRepository(private val context: Context) {
     }
 
     suspend fun createFolder(parent: File, folderName: String): Boolean = withContext(Dispatchers.IO) {
-        val safe = FormatUtils.sanitizeFileName(folderName, "").trimEnd('.')
+        val safe = sanitizeWithoutAddedExtension(folderName)
         if (safe.isBlank()) return@withContext false
         File(parent, safe).mkdirs()
     }
 
     suspend fun renameFile(file: File, newName: String): Boolean = withContext(Dispatchers.IO) {
-        val safe = FormatUtils.sanitizeFileName(newName, file.extension)
+        val safe = if (file.isDirectory || file.extension.isBlank()) {
+            sanitizeWithoutAddedExtension(newName)
+        } else {
+            FormatUtils.sanitizeFileName(newName, file.extension)
+        }
+        if (safe.isBlank()) return@withContext false
         val dest = File(file.parentFile ?: getRootDirectory(), safe)
-        file.renameTo(dest)
+        !dest.exists() && file.renameTo(dest)
     }
+
+    private fun sanitizeWithoutAddedExtension(name: String): String =
+        name.replace(Regex("""[\\/:*?"<>|\u0000-\u001F\u007F]"""), " ").trim().trim('.').take(80)
 
     suspend fun copyOrMove(files: List<File>, destDir: File, move: Boolean): Int = withContext(Dispatchers.IO) {
         if (!destDir.exists()) destDir.mkdirs()
         var count = 0
         files.forEach { src ->
+            // Copying a folder into itself would recurse until storage is full.
+            if (src.isDirectory && (destDir.canonicalPath + File.separator).startsWith(src.canonicalPath + File.separator)) {
+                return@forEach
+            }
             val target = FormatUtils.resolveUniqueFile(destDir, src.name)
             runCatching {
                 if (src.isDirectory) {
