@@ -238,6 +238,8 @@ public final class winter {
         static final float DESIGN_W = 900f;
         static final float DESIGN_H = 1100f;
 
+        private int baseLeft, baseTop;
+
         Stage(Context ctx, final Env env) {
             super(ctx);
             this.env = env;
@@ -252,14 +254,25 @@ public final class winter {
             env.credit = new CreditView(ctx, env);
             env.touchFx = new TouchFxView(ctx, env);
 
-            addView(env.card);
-            addView(env.logo);
-            addView(env.title);
-            addView(env.features);
-            addView(env.penguin);
-            addView(env.button);
-            addView(env.credit);
-            addView(env.touchFx);
+            // গুরুত্বপূর্ণ ফিক্স: addView(view) খালি দিলে FrameLayout সেই ভিউকে ডিফল্ট
+            // MATCH_PARENT x MATCH_PARENT (পুরো স্ক্রিন সমান) বানিয়ে দেয়, আর পরে
+            // onSizeChanged এ সাইজ ঠিক করার চেষ্টা বাস্তবে দৃশ্যমানভাবে কাজ করেনি —
+            // এই কারণেই সব জিনিস পর্দাজোড়া বিশাল দেখাচ্ছিল। তাই এখন স্ক্রিনের আসল
+            // মাপ (DisplayMetrics) থেকে প্রতিটা ভিউর সঠিক ছোট মাপ আগে থেকেই হিসাব
+            // করে, addView() এর সময়েই সেই চূড়ান্ত LayoutParams দিয়ে দেওয়া হচ্ছে।
+            android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+            computeLayout(dm.widthPixels, dm.heightPixels);
+
+            addView(env.card, makeLp(0, 0, DESIGN_W, DESIGN_H));
+            addView(env.logo, makeLp(300, 40, 300, 300));
+            addView(env.title, makeLp(40, 350, 820, 160));
+            addView(env.features, makeLp(90, 520, 720, 260));
+            addView(env.penguin, makeLp(620, 230, 260, 300));
+            addView(env.button, makeLp(150, 820, 600, 140));
+            addView(env.credit, makeLp(150, 975, 600, 60));
+            addView(env.touchFx, makeLp(0, 0, DESIGN_W, DESIGN_H));
+
+            env.card.setCameraDistance(14000 * dm.density);
 
             ticker = new Runnable() {
                 @Override
@@ -269,6 +282,31 @@ public final class winter {
                     postOnAnimation(this);
                 }
             };
+        }
+
+        private void computeLayout(int screenW, int screenH) {
+            float pad = 0.06f;
+            float availW = screenW * (1f - pad * 2f);
+            float availH = screenH * (1f - pad * 2f);
+            float scale = Math.min(availW / DESIGN_W, availH / DESIGN_H);
+            if (scale <= 0f) scale = 1f;
+            env.scale = scale;
+            int cardW = Math.round(DESIGN_W * scale);
+            int cardH = Math.round(DESIGN_H * scale);
+            baseLeft = (screenW - cardW) / 2;
+            baseTop = (screenH - cardH) / 2;
+        }
+
+        private LayoutParams makeLp(float dx, float dy, float dw, float dh) {
+            int x = baseLeft + Math.round(dx * env.scale);
+            int y = baseTop + Math.round(dy * env.scale);
+            int w = Math.max(1, Math.round(dw * env.scale));
+            int h = Math.max(1, Math.round(dh * env.scale));
+            LayoutParams lp = new LayoutParams(w, h);
+            lp.leftMargin = x;
+            lp.topMargin = y;
+            lp.gravity = Gravity.TOP | Gravity.START;
+            return lp;
         }
 
         private void invalidateAll() {
@@ -294,45 +332,42 @@ public final class winter {
             running = false;
         }
 
+        // শুধু পরে সত্যিকারের সাইজ-পরিবর্তন হলে (যেমন স্ক্রিন রোটেট) পুনরায় বসানোর জন্য।
+        // প্রথমবারের সঠিক মাপ কনস্ট্রাক্টরেই (makeLp দিয়ে) বসানো হয়ে গেছে।
+        private boolean firstSizePass = true;
+
         @Override
         protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
             if (w <= 0 || h <= 0) return;
-            float pad = 0.06f;
-            float availW = w * (1f - pad * 2f);
-            float availH = h * (1f - pad * 2f);
-            float scale = Math.min(availW / DESIGN_W, availH / DESIGN_H);
-            if (scale <= 0f) scale = 1f;
-            env.scale = scale;
-
-            int cardW = Math.round(DESIGN_W * scale);
-            int cardH = Math.round(DESIGN_H * scale);
-            int left = (w - cardW) / 2;
-            int top = (h - cardH) / 2;
-
-            placeDesign(env.card, left, top, 0, 0, DESIGN_W, DESIGN_H);
-            placeDesign(env.logo, left, top, 300, 40, 300, 300);
-            placeDesign(env.title, left, top, 40, 350, 820, 160);
-            placeDesign(env.features, left, top, 90, 520, 720, 260);
-            placeDesign(env.penguin, left, top, 620, 230, 260, 300);
-            placeDesign(env.button, left, top, 150, 820, 600, 140);
-            placeDesign(env.credit, left, top, 150, 975, 600, 60);
-            placeDesign(env.touchFx, left, top, 0, 0, DESIGN_W, DESIGN_H);
-
+            if (firstSizePass) {
+                // কনস্ট্রাক্টরে DisplayMetrics দিয়ে আগেই সঠিকভাবে বসানো হয়েছে, এখানে আর
+                // নতুন করে বসালে পরিমাপ-রেস (race) ফিরে আসার ঝুঁকি থাকে, তাই স্কিপ করা হলো।
+                firstSizePass = false;
+                return;
+            }
+            computeLayout(w, h);
+            relayout(env.card, 0, 0, DESIGN_W, DESIGN_H);
+            relayout(env.logo, 300, 40, 300, 300);
+            relayout(env.title, 40, 350, 820, 160);
+            relayout(env.features, 90, 520, 720, 260);
+            relayout(env.penguin, 620, 230, 260, 300);
+            relayout(env.button, 150, 820, 600, 140);
+            relayout(env.credit, 150, 975, 600, 60);
+            relayout(env.touchFx, 0, 0, DESIGN_W, DESIGN_H);
             env.card.setCameraDistance(14000 * getResources().getDisplayMetrics().density);
         }
 
-        private void placeDesign(View v, int cardLeft, int cardTop, float dx, float dy, float dw, float dh) {
-            int x = cardLeft + Math.round(dx * env.scale);
-            int y = cardTop + Math.round(dy * env.scale);
-            int w = Math.round(dw * env.scale);
-            int h = Math.round(dh * env.scale);
+        private void relayout(View v, float dx, float dy, float dw, float dh) {
             LayoutParams lp = (LayoutParams) v.getLayoutParams();
-            if (lp == null) lp = new LayoutParams(w, h);
-            else {
-                lp.width = w;
-                lp.height = h;
+            if (lp == null) {
+                v.setLayoutParams(makeLp(dx, dy, dw, dh));
+                return;
             }
+            int x = baseLeft + Math.round(dx * env.scale);
+            int y = baseTop + Math.round(dy * env.scale);
+            lp.width = Math.max(1, Math.round(dw * env.scale));
+            lp.height = Math.max(1, Math.round(dh * env.scale));
             lp.leftMargin = x;
             lp.topMargin = y;
             lp.gravity = Gravity.TOP | Gravity.START;
