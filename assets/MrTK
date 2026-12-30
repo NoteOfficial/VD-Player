@@ -2,3 +2,4 @@ date=30/12/2026
 version=6.2.0
 theme=light
 url=https://example.com/update.apk
+show_apk_badge=false

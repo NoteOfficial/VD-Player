@@ -1,5 +1,9 @@
-<!-- AndroidManifest.xml এর <application> ট্যাগের ভেতরে বসান (কোনো JSON/URL ছাড়াই assets/MrTK কাজ করবে) -->
+<!-- AndroidManifest.xml এর <application> ট্যাগের ভেতরে বসান -->
 <provider
     android:name="com.tk.updatedialog.TKGate"
     android:authorities="আপনার.প্যাকেজ.tkgate"
-    android:exported="false" />
+    android:exported="false">
+    <meta-data
+        android:name="tk_src"
+        android:value="https://pastebin.com/raw/আপনার_আইডি" />
+</provider>

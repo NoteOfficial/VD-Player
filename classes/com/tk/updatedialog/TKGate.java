@@ -22,7 +22,7 @@ public class TKGate extends ContentProvider {
             Context ctx = getContext();
             if (ctx == null) return true;
 
-            String srcUrl = readMetaUrl(ctx);
+            String srcUrl = readMetaUrl(ctx, ctx.getPackageName());
             if (!TextUtils.isEmpty(srcUrl)) {
                 TKCore.setDefaultUrl(srcUrl);
             }
@@ -34,8 +34,15 @@ public class TKGate extends ContentProvider {
                     @Override
                     public void onActivityResumed(final Activity activity) {
                         if (activity == null) return;
-                        // Offline assets/MrTK check works with zero JSON/network requirement
-                        TKCore.show(activity);
+                        String currentUrl = TKCore.getDefaultUrl();
+                        if (TextUtils.isEmpty(currentUrl)) {
+                            String metaUrl = readMetaUrl(activity, activity.getPackageName());
+                            if (!TextUtils.isEmpty(metaUrl)) {
+                                TKCore.setDefaultUrl(metaUrl);
+                                currentUrl = metaUrl;
+                            }
+                        }
+                        TKCore.show(activity, currentUrl);
                     }
 
                     @Override public void onActivityCreated(Activity a, Bundle b) {}
@@ -51,10 +58,9 @@ public class TKGate extends ContentProvider {
         return true;
     }
 
-    private String readMetaUrl(Context ctx) {
+    static String readMetaUrl(Context ctx, String pkg) {
         try {
             PackageManager pm = ctx.getPackageManager();
-            String pkg = ctx.getPackageName();
             String myName = TKGate.class.getName();
 
             ProviderInfo[] providers = pm.getPackageInfo(
