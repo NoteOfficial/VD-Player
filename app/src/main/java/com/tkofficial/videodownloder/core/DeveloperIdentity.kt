@@ -114,7 +114,7 @@ object DeveloperIdentity {
     private fun sha256Matches(value: String, expectedHex: String): Boolean {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(java.util.Locale.US, it) }
         return MessageDigest.isEqual(
             digest.toByteArray(Charsets.UTF_8),
             expectedHex.toByteArray(Charsets.UTF_8)

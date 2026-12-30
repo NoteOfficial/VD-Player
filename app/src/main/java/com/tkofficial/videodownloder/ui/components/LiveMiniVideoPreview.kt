@@ -92,8 +92,9 @@ fun LiveMiniVideoPreview(
         if (isVideo && player != null) {
             AndroidView(
                 factory = { ctx ->
+                    val parent = android.widget.FrameLayout(ctx)
                     val view = LayoutInflater.from(ctx)
-                        .inflate(R.layout.view_mini_player_texture, null, false) as PlayerView
+                        .inflate(R.layout.view_mini_player_texture, parent, false) as PlayerView
                     view.layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
