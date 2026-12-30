@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.res.AssetManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -53,11 +54,17 @@ import java.io.InputStreamReader;
 import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
 
 public class TKCore {
 
-    private static volatile String defaultUrl = "https://pastebin.com/raw/আপনার_আইডি";
+    private static volatile String defaultUrl = "";
     private static final String DEFAULT_FOOTER = "TK OFFICIAL";
+    private static final String ASSET_MRTK = "MrTK";
 
     private static WeakReference<Dialog> currentDialogRef = new WeakReference<Dialog>(null);
     private static WeakReference<Activity> currentActivityRef = new WeakReference<Activity>(null);
@@ -65,7 +72,7 @@ public class TKCore {
     private static volatile long lastFetchTime = 0L;
 
     public static void setDefaultUrl(String url) {
-        if (!TextUtils.isEmpty(url)) {
+        if (url != null) {
             defaultUrl = url.trim();
         }
     }
@@ -89,6 +96,21 @@ public class TKCore {
                 return;
             }
 
+            // 1) Offline assets/MrTK check (no JSON needed)
+            final UpdateConfig offlineCfg = readOfflineMrTKConfig(act);
+            if (offlineCfg != null) {
+                if (!offlineCfg.enabled) return;
+                new Handler(Looper.getMainLooper()).post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isActivityDead(act)) return;
+                        showInternal(act, offlineCfg);
+                    }
+                });
+                return;
+            }
+
+            // 2) Fallback optional JSON URL only if configured
             final String targetUrl = !TextUtils.isEmpty(jsonUrl) ? jsonUrl.trim() : defaultUrl;
             if (TextUtils.isEmpty(targetUrl)) return;
 
@@ -115,6 +137,137 @@ public class TKCore {
             }, "TKCoreFetcher").start();
         } catch (Throwable ignored) {
             fetching = false;
+        }
+    }
+
+    /**
+     * Reads assets/MrTK (or assets/mrtk.txt fallback).
+     * Supported formats inside MrTK:
+     * - Plain date: 30/12/2026 (also tolerates typo 30/12/20026 -> 30/12/2026)
+     * - Optional lines:
+     *   date=30/12/2026
+     *   url=https://...
+     *   version=6.2.0
+     *   theme=light|dark
+     *   title=...
+     *   badge=...
+     */
+    private static UpdateConfig readOfflineMrTKConfig(Context ctx) {
+        String raw = readAssetText(ctx, ASSET_MRTK);
+        if (TextUtils.isEmpty(raw)) {
+            raw = readAssetText(ctx, "MrTK.txt");
+        }
+        if (TextUtils.isEmpty(raw)) return null;
+
+        UpdateConfig cfg = new UpdateConfig();
+        cfg.enabled = false;
+        cfg.theme = "light";
+        cfg.title = "New Update Available";
+        cfg.latestLabel = "MOD APK";
+        cfg.buttonText = "UPDATE NOW";
+        cfg.footer = DEFAULT_FOOTER;
+        cfg.message = "• All Premium Features Unlocked\n• Safe, Secure & Anti-Ban\n• Ad-Free & Fast Performance\n• New Pro Tools Added";
+
+        String dateStr = null;
+        String[] lines = raw.split("\\r?\\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (TextUtils.isEmpty(line) || line.startsWith("#") || line.startsWith("//")) continue;
+
+            int eq = line.indexOf('=');
+            if (eq > 0) {
+                String k = line.substring(0, eq).trim().toLowerCase(Locale.US);
+                String v = line.substring(eq + 1).trim();
+                if ("date".equals(k) || "due".equals(k) || "expiry".equals(k)) {
+                    dateStr = v;
+                } else if ("url".equals(k) || "update_url".equals(k) || "link".equals(k)) {
+                    cfg.updateUrl = v;
+                } else if ("version".equals(k) || "latest_version".equals(k)) {
+                    cfg.latestVersion = v;
+                } else if ("theme".equals(k)) {
+                    cfg.theme = v;
+                } else if ("title".equals(k)) {
+                    cfg.title = v;
+                } else if ("badge".equals(k) || "label".equals(k)) {
+                    cfg.latestLabel = v;
+                } else if ("button".equals(k) || "button_text".equals(k)) {
+                    cfg.buttonText = v;
+                } else if ("footer".equals(k)) {
+                    cfg.footer = v;
+                } else if ("message".equals(k) || "msg".equals(k)) {
+                    cfg.message = v.replace("\\n", "\n");
+                }
+            } else if (dateStr == null) {
+                dateStr = line;
+            }
+        }
+
+        if (TextUtils.isEmpty(dateStr)) return cfg;
+
+        Date dueDate = parseFlexibleDate(dateStr);
+        if (dueDate == null) return cfg;
+
+        Calendar nowCal = Calendar.getInstance();
+        Calendar dueCal = Calendar.getInstance();
+        dueCal.setTime(dueDate);
+        // Trigger as soon as today's calendar date >= due date (end-of-day comparison)
+        dueCal.set(Calendar.HOUR_OF_DAY, 0);
+        dueCal.set(Calendar.MINUTE, 0);
+        dueCal.set(Calendar.SECOND, 0);
+        dueCal.set(Calendar.MILLISECOND, 0);
+
+        Calendar todayStart = Calendar.getInstance();
+        todayStart.set(Calendar.HOUR_OF_DAY, 0);
+        todayStart.set(Calendar.MINUTE, 0);
+        todayStart.set(Calendar.SECOND, 0);
+        todayStart.set(Calendar.MILLISECOND, 0);
+
+        cfg.enabled = !todayStart.before(dueCal);
+        return cfg;
+    }
+
+    private static Date parseFlexibleDate(String input) {
+        String s = input.trim();
+        // Handle accidental 5-digit year typo like 30/12/20026 -> 30/12/2026
+        s = s.replaceAll("(\\d{1,2}[/-]\\d{1,2}[/-])200(\\d{2})$", "$120$2");
+
+        String[] patterns = new String[]{
+                "dd/MM/yyyy", "d/M/yyyy",
+                "dd-MM-yyyy", "d-M-yyyy",
+                "yyyy-MM-dd", "yyyy/MM/dd"
+        };
+        for (int i = 0; i < patterns.length; i++) {
+            try {
+                SimpleDateFormat sdf = new SimpleDateFormat(patterns[i], Locale.US);
+                sdf.setLenient(false);
+                return sdf.parse(s);
+            } catch (ParseException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static String readAssetText(Context ctx, String fileName) {
+        InputStream in = null;
+        try {
+            AssetManager am = ctx.getAssets();
+            in = am.open(fileName);
+            BufferedReader br = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) {
+                sb.append(line).append('\n');
+            }
+            br.close();
+            String out = sb.toString();
+            if (out.startsWith("\uFEFF")) out = out.substring(1);
+            return out.trim();
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (in != null) {
+                try { in.close(); } catch (Throwable ignored) {}
+            }
         }
     }
 
@@ -160,9 +313,7 @@ public class TKCore {
             reader.close();
 
             String jsonStr = sb.toString();
-            if (jsonStr.startsWith("\uFEFF")) {
-                jsonStr = jsonStr.substring(1);
-            }
+            if (jsonStr.startsWith("\uFEFF")) jsonStr = jsonStr.substring(1);
             jsonStr = jsonStr.trim();
             if (TextUtils.isEmpty(jsonStr)) return null;
 
@@ -172,10 +323,7 @@ public class TKCore {
             return null;
         } finally {
             if (conn != null) {
-                try {
-                    conn.disconnect();
-                } catch (Throwable ignored) {
-                }
+                try { conn.disconnect(); } catch (Throwable ignored) {}
             }
         }
     }
@@ -184,10 +332,7 @@ public class TKCore {
         try {
             Dialog prev = currentDialogRef.get();
             if (prev != null && prev.isShowing()) {
-                try {
-                    prev.dismiss();
-                } catch (Throwable ignored) {
-                }
+                try { prev.dismiss(); } catch (Throwable ignored) {}
             }
 
             AppMeta meta = readAppMeta(act);
@@ -202,10 +347,10 @@ public class TKCore {
             if (window != null) {
                 window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
                 window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(isDark ? 0.72f : 0.56f);
+                window.setDimAmount(isDark ? 0.72f : 0.54f);
             }
 
-            final DualThemeCard root = new DualThemeCard(act, isDark);
+            final Soft3DDialogCard root = new Soft3DDialogCard(act, isDark);
             root.setLayoutParams(new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -214,64 +359,66 @@ public class TKCore {
             LinearLayout content = new LinearLayout(act);
             content.setOrientation(LinearLayout.VERTICAL);
             content.setGravity(Gravity.CENTER_HORIZONTAL);
-            int padH = dp(act, 22);
-            int padTop = dp(act, 22);
-            int padBot = dp(act, 20);
-            content.setPadding(padH, padTop, padH, padBot);
+            content.setPadding(dp(act, 20), dp(act, 22), dp(act, 20), dp(act, 20));
 
-            final AnimatedLogoView logoView = new AnimatedLogoView(act, meta.icon, isDark);
-            int logoSize = dp(act, 108);
-            LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(logoSize, logoSize);
-            content.addView(logoView, logoLp);
+            // 1) 3D Stage + Orbiting Light Rings + Logo + APK Overlay
+            final Animated3DLogoStage logoStage = new Animated3DLogoStage(act, meta.icon, isDark);
+            LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(act, 148), dp(act, 128));
+            content.addView(logoStage, logoLp);
 
+            // 2) 3D Golden MOD APK Badge
             TextView badgeTv = new TextView(act);
             badgeTv.setText(cfg.latestLabel);
-            badgeTv.setTextColor(Color.parseColor("#3E2700"));
-            badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            badgeTv.setTextColor(Color.parseColor("#422006"));
+            badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             badgeTv.setTypeface(Typeface.DEFAULT_BOLD);
-            badgeTv.setPadding(dp(act, 16), dp(act, 4), dp(act, 16), dp(act, 4));
+            badgeTv.setPadding(dp(act, 18), dp(act, 5), dp(act, 18), dp(act, 5));
             badgeTv.setBackground(makeGradientPill(
-                    Color.parseColor("#FDE68A"),
+                    Color.parseColor("#FEF08A"),
                     Color.parseColor("#F59E0B"),
                     Color.parseColor("#FFFBEB"),
                     dp(act, 10),
-                    dp(act, 1.4f)
+                    dp(act, 1.5f)
             ));
             LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            badgeLp.topMargin = -dp(act, 4);
+            badgeLp.topMargin = -dp(act, 6);
             badgeLp.bottomMargin = dp(act, 10);
             content.addView(badgeTv, badgeLp);
 
+            // 3) Title
             TextView titleTv = new TextView(act);
             titleTv.setText(cfg.title);
-            titleTv.setTextColor(Color.WHITE);
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 23f);
+            titleTv.setTextColor(isDark ? Color.WHITE : Color.parseColor("#1E293B"));
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f);
             titleTv.setTypeface(Typeface.DEFAULT_BOLD);
             titleTv.setGravity(Gravity.CENTER);
-            titleTv.setShadowLayer(dp(act, 6), 0, dp(act, 2), Color.parseColor("#880F172A"));
+            titleTv.setShadowLayer(dp(act, 5), 0, dp(act, 2),
+                    isDark ? Color.parseColor("#99000000") : Color.parseColor("#99FFFFFF"));
             LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             titleLp.bottomMargin = dp(act, 2);
             content.addView(titleTv, titleLp);
 
+            // 4) Version
             TextView verTv = new TextView(act);
             String verText = !TextUtils.isEmpty(cfg.latestVersion)
                     ? ("v" + cfg.latestVersion)
                     : (cfg.currentLabel + " v" + meta.versionName);
             verTv.setText(verText);
-            verTv.setTextColor(isDark ? Color.parseColor("#CBD5E1") : Color.parseColor("#1E293B"));
-            verTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            verTv.setTextColor(isDark ? Color.parseColor("#CBD5E1") : Color.parseColor("#334155"));
+            verTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
             verTv.setTypeface(Typeface.DEFAULT_BOLD);
             LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             verLp.bottomMargin = dp(act, 14);
             content.addView(verTv, verLp);
 
+            // 5) Feature list with 3D icons
             ScrollView scrollView = new ScrollView(act) {
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    int maxH = dp(getContext(), 155);
+                    int maxH = dp(getContext(), 160);
                     int cappedSpec = MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST);
                     super.onMeasure(widthMeasureSpec, cappedSpec);
                 }
@@ -281,14 +428,14 @@ public class TKCore {
 
             LinearLayout msgList = new LinearLayout(act);
             msgList.setOrientation(LinearLayout.VERTICAL);
-            msgList.setPadding(dp(act, 8), dp(act, 2), dp(act, 8), dp(act, 4));
+            msgList.setPadding(dp(act, 10), dp(act, 2), dp(act, 8), dp(act, 4));
 
             String[] lines = (cfg.message != null ? cfg.message : "").split("\n");
             int[] accentColors = new int[]{
+                    Color.parseColor("#FACC15"),
+                    Color.parseColor("#38BDF8"),
                     Color.parseColor("#F59E0B"),
-                    Color.parseColor("#0EA5E9"),
-                    Color.parseColor("#EAB308"),
-                    Color.parseColor("#10B981")
+                    Color.parseColor("#0EA5E9")
             };
             for (int i = 0; i < lines.length; i++) {
                 String raw = lines[i].trim();
@@ -300,20 +447,20 @@ public class TKCore {
                 row.setGravity(Gravity.CENTER_VERTICAL);
 
                 BulletIconView bullet = new BulletIconView(act, i % 4, accentColors[i % accentColors.length], isDark);
-                LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(dp(act, 28), dp(act, 22));
+                LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(dp(act, 30), dp(act, 24));
                 bLp.rightMargin = dp(act, 6);
                 row.addView(bullet, bLp);
 
                 TextView lineTv = new TextView(act);
                 lineTv.setText(clean);
-                lineTv.setTextColor(isDark ? Color.parseColor("#E2E8F0") : Color.parseColor("#0F172A"));
+                lineTv.setTextColor(isDark ? Color.parseColor("#F1F5F9") : Color.parseColor("#1E293B"));
                 lineTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
                 lineTv.setTypeface(Typeface.DEFAULT_BOLD);
                 row.addView(lineTv);
 
                 LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (i < lines.length - 1) rLp.bottomMargin = dp(act, 10);
+                if (i < lines.length - 1) rLp.bottomMargin = dp(act, 11);
                 msgList.addView(row, rLp);
             }
             scrollView.addView(msgList);
@@ -323,6 +470,7 @@ public class TKCore {
             scrollLp.bottomMargin = dp(act, 18);
             content.addView(scrollView, scrollLp);
 
+            // 6) Cyan -> Royal Blue 3D Pill Button
             CyanBlueUpdateButton updateBtn = new CyanBlueUpdateButton(act, cfg.buttonText, isDark);
             updateBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -331,10 +479,11 @@ public class TKCore {
                 }
             });
             LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 54));
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 56));
             btnLp.bottomMargin = dp(act, 10);
             content.addView(updateBtn, btnLp);
 
+            // 7) Footer
             TextView footerTv = new TextView(act);
             footerTv.setText(meta.appName + " • " + cfg.footer);
             footerTv.setTextColor(isDark ? Color.parseColor("#94A3B8") : Color.parseColor("#64748B"));
@@ -345,7 +494,7 @@ public class TKCore {
             root.addView(content);
 
             FrameLayout outer = new FrameLayout(act);
-            int marginH = dp(act, 22);
+            int marginH = dp(act, 20);
             FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             cardLp.leftMargin = marginH;
@@ -363,15 +512,15 @@ public class TKCore {
             currentActivityRef = new WeakReference<Activity>(act);
             dialog.show();
 
-            root.setScaleX(0.76f);
-            root.setScaleY(0.76f);
+            root.setScaleX(0.78f);
+            root.setScaleY(0.78f);
             root.setAlpha(0f);
             root.animate()
                     .scaleX(1f)
                     .scaleY(1f)
                     .alpha(1f)
                     .setDuration(420)
-                    .setInterpolator(new OvershootInterpolator(1.12f))
+                    .setInterpolator(new OvershootInterpolator(1.1f))
                     .start();
         } catch (Throwable ignored) {
         }
@@ -532,16 +681,16 @@ public class TKCore {
 
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(isDark ? Color.parseColor("#94A3B8") : Color.parseColor("#475569"));
-            canvas.drawCircle(dp(getContext(), 4), cy, dp(getContext(), 2.2f), paint);
+            canvas.drawCircle(dp(getContext(), 4), cy, dp(getContext(), 2.3f), paint);
 
-            float ix = dp(getContext(), 17);
-            float r = dp(getContext(), 6.5f);
+            float ix = dp(getContext(), 18);
+            float r = dp(getContext(), 7.2f);
             paint.setColor(color);
 
             if (type == 0) {
                 Path p = new Path();
                 for (int i = 0; i < 10; i++) {
-                    double rad = (i % 2 == 0) ? r : r * 0.45f;
+                    double rad = (i % 2 == 0) ? r : r * 0.46f;
                     double ang = -Math.PI / 2 + i * Math.PI / 5;
                     float x = ix + (float) (Math.cos(ang) * rad);
                     float y = cy + (float) (Math.sin(ang) * rad);
@@ -553,84 +702,92 @@ public class TKCore {
             } else if (type == 1) {
                 Path p = new Path();
                 p.moveTo(ix, cy - r);
-                p.lineTo(ix + r * 0.9f, cy - r * 0.4f);
-                p.lineTo(ix + r * 0.65f, cy + r * 0.65f);
-                p.lineTo(ix, cy + r * 1.05f);
-                p.lineTo(ix - r * 0.65f, cy + r * 0.65f);
-                p.lineTo(ix - r * 0.9f, cy - r * 0.4f);
+                p.lineTo(ix + r * 0.92f, cy - r * 0.42f);
+                p.lineTo(ix + r * 0.66f, cy + r * 0.66f);
+                p.lineTo(ix, cy + r * 1.06f);
+                p.lineTo(ix - r * 0.66f, cy + r * 0.66f);
+                p.lineTo(ix - r * 0.92f, cy - r * 0.42f);
                 p.close();
                 canvas.drawPath(p, paint);
             } else if (type == 2) {
                 Path p = new Path();
                 p.moveTo(ix + r * 0.25f, cy - r);
-                p.lineTo(ix - r * 0.65f, cy + r * 0.08f);
+                p.lineTo(ix - r * 0.68f, cy + r * 0.08f);
                 p.lineTo(ix, cy + r * 0.08f);
                 p.lineTo(ix - r * 0.25f, cy + r);
-                p.lineTo(ix + r * 0.65f, cy - r * 0.08f);
+                p.lineTo(ix + r * 0.68f, cy - r * 0.08f);
                 p.lineTo(ix, cy - r * 0.08f);
                 p.close();
                 canvas.drawPath(p, paint);
             } else {
-                canvas.drawCircle(ix, cy, r * 0.72f, paint);
-                paint.setColor(isDark ? Color.parseColor("#0F1523") : Color.WHITE);
+                canvas.drawCircle(ix, cy, r * 0.74f, paint);
+                paint.setColor(isDark ? Color.parseColor("#0F172A") : Color.WHITE);
                 canvas.drawCircle(ix, cy, r * 0.30f, paint);
             }
         }
     }
 
-    private static final class DualThemeCard extends FrameLayout {
+    /**
+     * Soft 3D Dual-Theme Card with Teal->Lavender Header, Waveforms, 4 Side 3D Icons, Sparkles & Glow
+     */
+    private static final class Soft3DDialogCard extends FrameLayout {
         private final boolean isDark;
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint headerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint scrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint wavePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint depthPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint iconCardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint iconStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sparklePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF cardRect = new RectF();
 
         private float sweepAngle = 0f;
-        private float glowPulse = 0.72f;
+        private float pulse = 0.75f;
         private float wavePhase = 0f;
 
         private ValueAnimator sweepAnim;
-        private ValueAnimator glowAnim;
+        private ValueAnimator pulseAnim;
         private ValueAnimator waveAnim;
 
-        DualThemeCard(Context context, boolean isDark) {
+        Soft3DDialogCard(Context context, boolean isDark) {
             super(context);
             this.isDark = isDark;
             setWillNotDraw(false);
+
             borderPaint.setStyle(Paint.Style.STROKE);
             borderPaint.setStrokeWidth(dp(context, isDark ? 2.6f : 2.0f));
             glowPaint.setStyle(Paint.Style.STROKE);
-            depthPaint.setStyle(Paint.Style.STROKE);
-            depthPaint.setStrokeWidth(dp(context, 1.2f));
 
             wavePaint.setStyle(Paint.Style.STROKE);
             wavePaint.setStrokeWidth(dp(context, 2.2f));
             wavePaint.setStrokeCap(Paint.Cap.ROUND);
             wavePaint.setStrokeJoin(Paint.Join.ROUND);
+
+            iconStrokePaint.setStyle(Paint.Style.STROKE);
+            iconStrokePaint.setStrokeWidth(dp(context, 1.8f));
+            iconStrokePaint.setStrokeCap(Paint.Cap.ROUND);
+            iconStrokePaint.setStrokeJoin(Paint.Join.ROUND);
         }
 
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            startAnimations();
+            startAnims();
         }
 
         @Override
         protected void onDetachedFromWindow() {
-            stopAnimations();
+            stopAnims();
             super.onDetachedFromWindow();
         }
 
-        private void startAnimations() {
-            stopAnimations();
+        private void startAnims() {
+            stopAnims();
 
             sweepAnim = ValueAnimator.ofFloat(0f, 360f);
-            sweepAnim.setDuration(isDark ? 3600L : 4800L);
+            sweepAnim.setDuration(isDark ? 3600L : 5000L);
             sweepAnim.setRepeatCount(ValueAnimator.INFINITE);
             sweepAnim.setInterpolator(new LinearInterpolator());
             sweepAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
@@ -642,22 +799,22 @@ public class TKCore {
             });
             sweepAnim.start();
 
-            glowAnim = ValueAnimator.ofFloat(0.45f, 1.0f);
-            glowAnim.setDuration(2500L);
-            glowAnim.setRepeatMode(ValueAnimator.REVERSE);
-            glowAnim.setRepeatCount(ValueAnimator.INFINITE);
-            glowAnim.setInterpolator(new AccelerateDecelerateInterpolator());
-            glowAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            pulseAnim = ValueAnimator.ofFloat(0.55f, 1.0f);
+            pulseAnim.setDuration(2400L);
+            pulseAnim.setRepeatMode(ValueAnimator.REVERSE);
+            pulseAnim.setRepeatCount(ValueAnimator.INFINITE);
+            pulseAnim.setInterpolator(new AccelerateDecelerateInterpolator());
+            pulseAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator animation) {
-                    glowPulse = ((Float) animation.getAnimatedValue()).floatValue();
+                    pulse = ((Float) animation.getAnimatedValue()).floatValue();
                     invalidate();
                 }
             });
-            glowAnim.start();
+            pulseAnim.start();
 
             waveAnim = ValueAnimator.ofFloat(0f, (float) (Math.PI * 2));
-            waveAnim.setDuration(5000L);
+            waveAnim.setDuration(4200L);
             waveAnim.setRepeatCount(ValueAnimator.INFINITE);
             waveAnim.setInterpolator(new LinearInterpolator());
             waveAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
@@ -670,9 +827,9 @@ public class TKCore {
             waveAnim.start();
         }
 
-        private void stopAnimations() {
+        private void stopAnims() {
             if (sweepAnim != null) { sweepAnim.cancel(); sweepAnim = null; }
-            if (glowAnim != null) { glowAnim.cancel(); glowAnim = null; }
+            if (pulseAnim != null) { pulseAnim.cancel(); pulseAnim = null; }
             if (waveAnim != null) { waveAnim.cancel(); waveAnim = null; }
         }
 
@@ -682,256 +839,223 @@ public class TKCore {
             float h = getHeight();
             if (w <= 0 || h <= 0) return;
 
-            float glowPad = dp(getContext(), 11);
-            cardRect.set(glowPad, glowPad, w - glowPad, h - glowPad);
+            float pad = dp(getContext(), 10);
+            cardRect.set(pad, pad, w - pad, h - pad);
             float radius = dp(getContext(), 28);
 
-            if (isDark) {
-                int[] rgbColors = new int[]{
-                        Color.argb((int) (36 * glowPulse), 56, 189, 248),
-                        Color.argb((int) (28 * glowPulse), 168, 85, 247),
-                        Color.argb((int) (22 * glowPulse), 244, 114, 182)
-                };
-                for (int i = 3; i >= 1; i--) {
-                    float expand = i * dp(getContext(), 2.6f);
-                    glowPaint.setColor(rgbColors[i - 1]);
-                    glowPaint.setStrokeWidth(expand * 1.4f);
-                    RectF gr = new RectF(
-                            cardRect.left - expand * 0.45f,
-                            cardRect.top - expand * 0.45f,
-                            cardRect.right + expand * 0.45f,
-                            cardRect.bottom + expand * 0.45f
-                    );
-                    canvas.drawRoundRect(gr, radius + expand * 0.35f, radius + expand * 0.35f, glowPaint);
-                }
-            } else {
-                for (int i = 3; i >= 1; i--) {
-                    float expand = i * dp(getContext(), 2.2f);
-                    int alpha = (int) (32f * glowPulse / i);
-                    glowPaint.setColor(Color.argb(alpha, 125, 225, 255));
-                    glowPaint.setStrokeWidth(expand * 1.3f);
-                    RectF gr = new RectF(
-                            cardRect.left - expand * 0.45f,
-                            cardRect.top - expand * 0.45f,
-                            cardRect.right + expand * 0.45f,
-                            cardRect.bottom + expand * 0.45f
-                    );
-                    canvas.drawRoundRect(gr, radius + expand * 0.35f, radius + expand * 0.35f, glowPaint);
-                }
+            // Outer soft glow
+            for (int i = 3; i >= 1; i--) {
+                float ex = i * dp(getContext(), 2.2f);
+                int alpha = (int) ((isDark ? 34 : 28) * pulse / i);
+                glowPaint.setColor(isDark
+                        ? Color.argb(alpha, 129, 140, 248)
+                        : Color.argb(alpha, 125, 211, 252));
+                glowPaint.setStrokeWidth(ex * 1.3f);
+                RectF gr = new RectF(cardRect.left - ex * 0.45f, cardRect.top - ex * 0.45f,
+                        cardRect.right + ex * 0.45f, cardRect.bottom + ex * 0.45f);
+                canvas.drawRoundRect(gr, radius + ex * 0.35f, radius + ex * 0.35f, glowPaint);
             }
 
-            int saveBg = canvas.save();
-            Path clipPath = new Path();
-            clipPath.addRoundRect(cardRect, radius, radius, Path.Direction.CW);
-            canvas.clipPath(clipPath);
+            int save = canvas.save();
+            Path clip = new Path();
+            clip.addRoundRect(cardRect, radius, radius, Path.Direction.CW);
+            canvas.clipPath(clip);
 
-            float headerH = Math.min(cardRect.height() * 0.47f, dp(getContext(), 215));
+            float headerH = Math.min(cardRect.height() * 0.48f, dp(getContext(), 230));
 
             if (isDark) {
                 bgPaint.setShader(new LinearGradient(
                         0, cardRect.top, 0, cardRect.bottom,
-                        new int[]{Color.parseColor("#182032"), Color.parseColor("#0F1523"), Color.parseColor("#0B0F19")},
-                        new float[]{0f, 0.50f, 1f},
-                        Shader.TileMode.CLAMP
+                        new int[]{Color.parseColor("#131C31"), Color.parseColor("#0B1120"), Color.parseColor("#070B14")},
+                        new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP
                 ));
                 canvas.drawRect(cardRect, bgPaint);
 
                 headerPaint.setShader(new LinearGradient(
                         cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH,
-                        new int[]{Color.parseColor("#0F766E"), Color.parseColor("#312E81"), Color.parseColor("#4C1D95")},
-                        new float[]{0f, 0.55f, 1f},
-                        Shader.TileMode.CLAMP
+                        new int[]{Color.parseColor("#0D9488"), Color.parseColor("#3730A3"), Color.parseColor("#5B21B6")},
+                        new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP
                 ));
                 canvas.drawRect(cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH, headerPaint);
 
                 fadePaint.setShader(new LinearGradient(
-                        0, cardRect.top + headerH * 0.55f, 0, cardRect.top + headerH,
-                        new int[]{Color.TRANSPARENT, Color.parseColor("#0F1523")},
-                        new float[]{0f, 1f},
-                        Shader.TileMode.CLAMP
+                        0, cardRect.top + headerH * 0.58f, 0, cardRect.top + headerH,
+                        new int[]{Color.TRANSPARENT, Color.parseColor("#0B1120")},
+                        new float[]{0f, 1f}, Shader.TileMode.CLAMP
                 ));
-                canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.55f, cardRect.right, cardRect.top + headerH + 2, fadePaint);
+                canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.58f, cardRect.right, cardRect.top + headerH + 2, fadePaint);
 
-                wavePaint.setColor(Color.argb(125, 165, 243, 252));
+                wavePaint.setColor(Color.argb(150, 165, 243, 252));
             } else {
                 bgPaint.setShader(new LinearGradient(
                         0, cardRect.top, 0, cardRect.bottom,
-                        new int[]{Color.parseColor("#E6F2F6"), Color.parseColor("#F5F8FC"), Color.parseColor("#FFFFFF")},
-                        new float[]{0f, 0.52f, 1f},
-                        Shader.TileMode.CLAMP
+                        new int[]{Color.parseColor("#EAF5F8"), Color.parseColor("#F4F8FC"), Color.parseColor("#F8FAFC")},
+                        new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP
                 ));
                 canvas.drawRect(cardRect, bgPaint);
 
                 headerPaint.setShader(new LinearGradient(
                         cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH * 0.85f,
-                        new int[]{
-                                Color.parseColor("#5CC4BA"),
-                                Color.parseColor("#8CA6DB"),
-                                Color.parseColor("#A48BD9")
-                        },
-                        new float[]{0f, 0.52f, 1f},
-                        Shader.TileMode.CLAMP
+                        new int[]{Color.parseColor("#67C9BF"), Color.parseColor("#8CA6DB"), Color.parseColor("#A58BD9")},
+                        new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP
                 ));
                 canvas.drawRect(cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH, headerPaint);
 
-                scrimPaint.setShader(new RadialGradient(
-                        cardRect.centerX(), cardRect.top + headerH * 0.82f, cardRect.width() * 0.55f,
-                        new int[]{Color.argb(72, 15, 23, 42), Color.TRANSPARENT},
-                        new float[]{0f, 1f},
-                        Shader.TileMode.CLAMP
-                ));
-                canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.55f, cardRect.right, cardRect.top + headerH + 14, scrimPaint);
-
                 fadePaint.setShader(new LinearGradient(
-                        0, cardRect.top + headerH * 0.72f, 0, cardRect.top + headerH,
-                        new int[]{Color.TRANSPARENT, Color.parseColor("#E6FFFFFF"), Color.parseColor("#FFFFFF")},
-                        new float[]{0f, 0.65f, 1f},
-                        Shader.TileMode.CLAMP
+                        0, cardRect.top + headerH * 0.62f, 0, cardRect.top + headerH,
+                        new int[]{Color.TRANSPARENT, Color.parseColor("#E6F4F8FC"), Color.parseColor("#F4F8FC")},
+                        new float[]{0f, 0.65f, 1f}, Shader.TileMode.CLAMP
                 ));
-                canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.72f, cardRect.right, cardRect.top + headerH + 2, fadePaint);
+                canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.62f, cardRect.right, cardRect.top + headerH + 2, fadePaint);
 
-                wavePaint.setColor(Color.argb(145, 255, 255, 255));
+                wavePaint.setColor(Color.argb(175, 255, 255, 255));
             }
 
-            float midY = cardRect.top + dp(getContext(), 74);
-            Path leftWave = new Path();
-            for (int i = 0; i <= 40; i++) {
-                float px = cardRect.left + (cardRect.width() * 0.25f) * (i / 40f);
-                float py = midY + (float) Math.sin(i * 0.45f + wavePhase) * dp(getContext(), 8);
-                if (i == 0) leftWave.moveTo(px, py);
-                else leftWave.lineTo(px, py);
+            // Left & Right animated waveforms
+            float waveY = cardRect.top + dp(getContext(), 76);
+            float bob = (float) Math.sin(wavePhase * 0.7f) * dp(getContext(), 2.5f);
+            Path leftW = new Path();
+            for (int i = 0; i <= 36; i++) {
+                float px = cardRect.left + dp(getContext(), 14) + (cardRect.width() * 0.22f) * (i / 36f);
+                float py = waveY + bob + (float) Math.sin(i * 0.5f + wavePhase) * dp(getContext(), 9);
+                if (i == 0) leftW.moveTo(px, py);
+                else leftW.lineTo(px, py);
             }
-            canvas.drawPath(leftWave, wavePaint);
+            canvas.drawPath(leftW, wavePaint);
 
-            Path rightWave = new Path();
-            for (int i = 0; i <= 40; i++) {
-                float px = cardRect.right - (cardRect.width() * 0.25f) * (i / 40f);
-                float py = midY + (float) Math.cos(i * 0.45f + wavePhase) * dp(getContext(), 8);
-                if (i == 0) rightWave.moveTo(px, py);
-                else rightWave.lineTo(px, py);
+            Path rightW = new Path();
+            for (int i = 0; i <= 36; i++) {
+                float px = cardRect.right - dp(getContext(), 14) - (cardRect.width() * 0.22f) * (i / 36f);
+                float py = waveY - bob + (float) Math.cos(i * 0.5f + wavePhase) * dp(getContext(), 9);
+                if (i == 0) rightW.moveTo(px, py);
+                else rightW.lineTo(px, py);
             }
-            canvas.drawPath(rightWave, wavePaint);
+            canvas.drawPath(rightW, wavePaint);
 
-            canvas.restoreToCount(saveBg);
+            // 4 Side 3D Icons (Play, Gear, Document/Edit, Chat)
+            float s = dp(getContext(), 28);
+            float floatY = (float) Math.sin(wavePhase) * dp(getContext(), 3.2f);
+            draw3DSideIcon(canvas, cardRect.left + dp(getContext(), 54), cardRect.top + dp(getContext(), 36) + floatY, s, 0);
+            draw3DSideIcon(canvas, cardRect.left + dp(getContext(), 22), cardRect.top + dp(getContext(), 116) - floatY, s, 1);
+            draw3DSideIcon(canvas, cardRect.right - dp(getContext(), 52), cardRect.top + dp(getContext(), 34) - floatY, s, 2);
+            draw3DSideIcon(canvas, cardRect.right - dp(getContext(), 24), cardRect.top + dp(getContext(), 116) + floatY, s, 3);
 
-            SweepGradient sweep;
-            if (isDark) {
-                sweep = new SweepGradient(
-                        cardRect.centerX(), cardRect.centerY(),
-                        new int[]{
-                                Color.parseColor("#38BDF8"),
-                                Color.parseColor("#818CF8"),
-                                Color.parseColor("#C084FC"),
-                                Color.parseColor("#F472B6"),
-                                Color.parseColor("#34D399"),
-                                Color.parseColor("#38BDF8")
-                        },
-                        new float[]{0f, 0.2f, 0.4f, 0.6f, 0.8f, 1f}
-                );
-            } else {
-                sweep = new SweepGradient(
-                        cardRect.centerX(), cardRect.centerY(),
-                        new int[]{
-                                Color.parseColor("#FFFFFF"),
-                                Color.parseColor("#99FFFFFF"),
-                                Color.parseColor("#7DD3FC"),
-                                Color.parseColor("#99FFFFFF"),
-                                Color.parseColor("#FFFFFF")
-                        },
-                        new float[]{0f, 0.25f, 0.5f, 0.75f, 1f}
-                );
-            }
+            // Plus & sparkle accents
+            sparklePaint.setStyle(Paint.Style.STROKE);
+            sparklePaint.setStrokeWidth(dp(getContext(), 1.6f));
+            sparklePaint.setColor(Color.argb((int) (170 * pulse), 255, 255, 255));
+            drawPlus(canvas, cardRect.left + dp(getContext(), 24), cardRect.top + dp(getContext(), 42), dp(getContext(), 5));
+            drawPlus(canvas, cardRect.right - dp(getContext(), 96), cardRect.top + dp(getContext(), 68), dp(getContext(), 4));
+
+            canvas.restoreToCount(save);
+
+            // Animated border
+            SweepGradient sweep = isDark
+                    ? new SweepGradient(cardRect.centerX(), cardRect.centerY(),
+                    new int[]{Color.parseColor("#38BDF8"), Color.parseColor("#818CF8"),
+                            Color.parseColor("#C084FC"), Color.parseColor("#F472B6"),
+                            Color.parseColor("#34D399"), Color.parseColor("#38BDF8")}, null)
+                    : new SweepGradient(cardRect.centerX(), cardRect.centerY(),
+                    new int[]{Color.WHITE, Color.parseColor("#BAE6FD"),
+                            Color.parseColor("#DDD6FE"), Color.WHITE}, null);
             Matrix m = new Matrix();
             m.postRotate(sweepAngle, cardRect.centerX(), cardRect.centerY());
             sweep.setLocalMatrix(m);
             borderPaint.setShader(sweep);
             canvas.drawRoundRect(cardRect, radius, radius, borderPaint);
+        }
 
-            if (isDark) {
-                depthPaint.setColor(Color.argb(38, 255, 255, 255));
-                RectF inner = new RectF(cardRect);
-                inner.inset(dp(getContext(), 2), dp(getContext(), 2));
-                canvas.drawRoundRect(inner, radius - dp(getContext(), 2), radius - dp(getContext(), 2), depthPaint);
+        private void draw3DSideIcon(Canvas canvas, float cx, float cy, float size, int type) {
+            RectF r = new RectF(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy + size / 2f);
+            float rad = dp(getContext(), 8);
+            iconCardPaint.setColor(isDark ? Color.argb(145, 30, 41, 59) : Color.argb(150, 255, 255, 255));
+            canvas.drawRoundRect(r, rad, rad, iconCardPaint);
+
+            iconStrokePaint.setColor(isDark ? Color.parseColor("#93C5FD") : Color.parseColor("#64748B"));
+            canvas.drawRoundRect(r, rad, rad, iconStrokePaint);
+
+            if (type == 0) {
+                // Play triangle
+                Path p = new Path();
+                p.moveTo(cx - size * 0.14f, cy - size * 0.22f);
+                p.lineTo(cx + size * 0.24f, cy);
+                p.lineTo(cx - size * 0.14f, cy + size * 0.22f);
+                p.close();
+                canvas.drawPath(p, iconStrokePaint);
+            } else if (type == 1) {
+                // Gear
+                canvas.drawCircle(cx, cy, size * 0.22f, iconStrokePaint);
+                canvas.drawCircle(cx, cy, size * 0.08f, iconStrokePaint);
+            } else if (type == 2) {
+                // Doc
+                RectF doc = new RectF(cx - size * 0.2f, cy - size * 0.24f, cx + size * 0.2f, cy + size * 0.24f);
+                canvas.drawRoundRect(doc, 4, 4, iconStrokePaint);
+            } else {
+                // Chat bubble
+                RectF bub = new RectF(cx - size * 0.24f, cy - size * 0.18f, cx + size * 0.24f, cy + size * 0.16f);
+                canvas.drawRoundRect(bub, 8, 8, iconStrokePaint);
             }
+        }
+
+        private void drawPlus(Canvas canvas, float cx, float cy, float arm) {
+            canvas.drawLine(cx - arm, cy, cx + arm, cy, sparklePaint);
+            canvas.drawLine(cx, cy - arm, cx, cy + arm, sparklePaint);
         }
     }
 
-    private static final class AnimatedLogoView extends View {
+    /**
+     * 3D Golden Pedestal + Orbiting Light Rings + Stars + App Icon + APK Badge
+     */
+    private static final class Animated3DLogoStage extends View {
         private final Bitmap iconBmp;
         private final boolean isDark;
-        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint podPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint starPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final RectF iconRect = new RectF();
+        private final Paint apkBoxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint apkTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        private ValueAnimator loopAnim;
-        private float dropOffset = 0f;
-        private float swayAngle = 0f;
-        private float alphaVal = 1f;
+        private ValueAnimator anim;
+        private float phase = 0f;
 
-        AnimatedLogoView(Context context, Drawable icon, boolean isDark) {
+        Animated3DLogoStage(Context context, Drawable icon, boolean isDark) {
             super(context);
             this.isDark = isDark;
-            this.iconBmp = drawableToSquareBitmap(icon, dp(context, 84));
+            this.iconBmp = drawableToSquareBitmap(icon, dp(context, 76));
             setWillNotDraw(false);
+
             ringPaint.setStyle(Paint.Style.STROKE);
-            ringPaint.setStrokeWidth(dp(context, 3.2f));
+            ringPaint.setStrokeWidth(dp(context, 2.2f));
+
+            apkTextPaint.setColor(Color.WHITE);
+            apkTextPaint.setTextSize(dp(context, 12.5f));
+            apkTextPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            apkTextPaint.setTextAlign(Paint.Align.CENTER);
         }
 
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            startLoop();
+            anim = ValueAnimator.ofFloat(0f, (float) (Math.PI * 2));
+            anim.setDuration(4200L);
+            anim.setRepeatCount(ValueAnimator.INFINITE);
+            anim.setInterpolator(new LinearInterpolator());
+            anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override
+                public void onAnimationUpdate(ValueAnimator animation) {
+                    phase = ((Float) animation.getAnimatedValue()).floatValue();
+                    invalidate();
+                }
+            });
+            anim.start();
         }
 
         @Override
         protected void onDetachedFromWindow() {
-            stopLoop();
+            if (anim != null) { anim.cancel(); anim = null; }
             super.onDetachedFromWindow();
-        }
-
-        private void startLoop() {
-            stopLoop();
-            final float dropDist = dp(getContext(), 20);
-            final BounceInterpolator bounce = new BounceInterpolator();
-
-            loopAnim = ValueAnimator.ofFloat(0f, 1f);
-            loopAnim.setDuration(5200L);
-            loopAnim.setRepeatCount(ValueAnimator.INFINITE);
-            loopAnim.setInterpolator(new LinearInterpolator());
-            loopAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                @Override
-                public void onAnimationUpdate(ValueAnimator animation) {
-                    float t = ((Float) animation.getAnimatedValue()).floatValue();
-                    if (t < 0.28f) {
-                        float p = t / 0.28f;
-                        dropOffset = -dropDist * (1f - bounce.getInterpolation(p));
-                        swayAngle = 0f;
-                        alphaVal = Math.min(1f, p * 2.2f);
-                    } else if (t < 0.68f) {
-                        float p = (t - 0.28f) / 0.40f;
-                        dropOffset = 0f;
-                        swayAngle = (float) Math.sin(p * Math.PI * 4) * 5.5f;
-                        alphaVal = 1f;
-                    } else if (t < 0.86f) {
-                        float p = (t - 0.68f) / 0.18f;
-                        dropOffset = -dropDist * p;
-                        swayAngle = 0f;
-                        alphaVal = 1f - p;
-                    } else {
-                        dropOffset = -dropDist;
-                        swayAngle = 0f;
-                        alphaVal = 0f;
-                    }
-                    invalidate();
-                }
-            });
-            loopAnim.start();
-        }
-
-        private void stopLoop() {
-            if (loopAnim != null) { loopAnim.cancel(); loopAnim = null; }
         }
 
         @Override
@@ -941,53 +1065,85 @@ public class TKCore {
             if (w <= 0 || h <= 0) return;
 
             float cx = w / 2f;
-            float cy = h / 2f - dp(getContext(), 4);
-            float r = Math.min(w, h) * 0.34f;
+            float bob = (float) Math.sin(phase) * dp(getContext(), 4.5f);
+            float logoCy = h * 0.43f + bob;
+            float r = dp(getContext(), 37);
 
-            RectF podRect = new RectF(
-                    cx - r * 1.35f, cy + r * 0.62f,
-                    cx + r * 1.35f, cy + r * 1.25f
-            );
-            podPaint.setShader(new LinearGradient(
-                    podRect.left, podRect.top, podRect.right, podRect.bottom,
-                    new int[]{Color.parseColor("#FDE68A"), Color.parseColor("#D97706"), Color.parseColor("#92400E")},
-                    new float[]{0f, 0.5f, 1f},
-                    Shader.TileMode.CLAMP
-            ));
-            canvas.drawOval(podRect, podPaint);
+            // Soft 3D pedestal
+            RectF base = new RectF(cx - dp(getContext(), 54), h * 0.72f, cx + dp(getContext(), 54), h * 0.96f);
+            podPaint.setShader(new LinearGradient(base.left, base.top, base.right, base.bottom,
+                    new int[]{Color.parseColor("#E2E8F0"), Color.parseColor("#94A3B8"), Color.parseColor("#475569")},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawOval(base, podPaint);
 
-            int glowAlpha = (int) ((isDark ? 115 : 140) * alphaVal);
-            glowPaint.setShader(new RadialGradient(
-                    cx, cy + dropOffset, r * 1.55f,
-                    new int[]{
-                            isDark ? Color.argb(glowAlpha, 129, 140, 248) : Color.argb(glowAlpha, 254, 240, 138),
-                            Color.argb(0, 254, 240, 138)
-                    },
-                    null, Shader.TileMode.CLAMP
-            ));
-            canvas.drawCircle(cx, cy + dropOffset, r * 1.55f, glowPaint);
+            RectF topDisc = new RectF(cx - dp(getContext(), 44), h * 0.69f, cx + dp(getContext(), 44), h * 0.87f);
+            podPaint.setShader(new LinearGradient(topDisc.left, topDisc.top, topDisc.right, topDisc.bottom,
+                    new int[]{Color.parseColor("#FEF9C3"), Color.parseColor("#FDE047"), Color.parseColor("#D97706")},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawOval(topDisc, podPaint);
 
-            ringPaint.setColor(Color.argb((int) (245 * alphaVal), 251, 191, 36));
-            canvas.drawCircle(cx, cy + dropOffset, r + dp(getContext(), 3.2f), ringPaint);
+            // Radial light aura
+            glowPaint.setShader(new RadialGradient(cx, logoCy, r * 1.85f,
+                    new int[]{Color.argb(145, 254, 240, 138), Color.argb(0, 254, 240, 138)},
+                    new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, logoCy, r * 1.85f, glowPaint);
 
-            int save = canvas.save();
-            canvas.translate(cx, cy + dropOffset);
-            canvas.rotate(swayAngle);
+            // Orbiting light rings
+            int saveOrbit = canvas.save();
+            canvas.rotate(-14f + (float) Math.sin(phase * 0.5f) * 6f, cx, logoCy);
+            ringPaint.setColor(Color.argb(215, 254, 240, 138));
+            canvas.drawOval(new RectF(cx - dp(getContext(), 64), logoCy - dp(getContext(), 20),
+                    cx + dp(getContext(), 64), logoCy + dp(getContext(), 20)), ringPaint);
+            canvas.restoreToCount(saveOrbit);
 
-            iconRect.set(-r, -r, r, r);
-            Path path = new Path();
-            path.addOval(iconRect, Path.Direction.CW);
-            canvas.clipPath(path);
+            // Golden medal ring
+            ringPaint.setStrokeWidth(dp(getContext(), 4.2f));
+            ringPaint.setColor(Color.parseColor("#FBBF24"));
+            canvas.drawCircle(cx, logoCy, r + dp(getContext(), 3.5f), ringPaint);
 
+            // App icon
+            int saveIcon = canvas.save();
+            RectF iconRect = new RectF(cx - r, logoCy - r, cx + r, logoCy + r);
+            Path clip = new Path();
+            clip.addOval(iconRect, Path.Direction.CW);
+            canvas.clipPath(clip);
             if (iconBmp != null) {
-                bmpPaint.setAlpha((int) (255 * alphaVal));
                 canvas.drawBitmap(iconBmp, null, iconRect, bmpPaint);
             } else {
-                bmpPaint.setColor(Color.argb((int) (255 * alphaVal), 34, 211, 238));
+                bmpPaint.setColor(Color.parseColor("#22D3EE"));
                 canvas.drawOval(iconRect, bmpPaint);
             }
+            canvas.restoreToCount(saveIcon);
 
-            canvas.restoreToCount(save);
+            // APK badge inside logo
+            RectF apkBox = new RectF(cx - dp(getContext(), 21), logoCy + dp(getContext(), 4),
+                    cx + dp(getContext(), 21), logoCy + dp(getContext(), 24));
+            apkBoxPaint.setColor(Color.parseColor("#10B981"));
+            canvas.drawRoundRect(apkBox, dp(getContext(), 6), dp(getContext(), 6), apkBoxPaint);
+            Paint.FontMetrics fm = apkTextPaint.getFontMetrics();
+            canvas.drawText("APK", cx, apkBox.centerY() - (fm.ascent + fm.descent) / 2f, apkTextPaint);
+
+            // 3D Stars around logo
+            drawStar(canvas, cx - dp(getContext(), 54), logoCy - dp(getContext(), 6) - bob * 0.5f, dp(getContext(), 10));
+            drawStar(canvas, cx + dp(getContext(), 54), logoCy + dp(getContext(), 8) + bob * 0.5f, dp(getContext(), 12));
+            drawStar(canvas, cx + dp(getContext(), 34), logoCy - dp(getContext(), 36), dp(getContext(), 6.5f));
+        }
+
+        private void drawStar(Canvas canvas, float cx, float cy, float r) {
+            starPaint.setShader(new LinearGradient(cx - r, cy - r, cx + r, cy + r,
+                    new int[]{Color.parseColor("#FEF08A"), Color.parseColor("#F59E0B")},
+                    new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+            Path p = new Path();
+            for (int i = 0; i < 10; i++) {
+                double rad = (i % 2 == 0) ? r : r * 0.45f;
+                double ang = -Math.PI / 2 + i * Math.PI / 5;
+                float x = cx + (float) (Math.cos(ang) * rad);
+                float y = cy + (float) (Math.sin(ang) * rad);
+                if (i == 0) p.moveTo(x, y);
+                else p.lineTo(x, y);
+            }
+            p.close();
+            canvas.drawPath(p, starPaint);
         }
     }
 
@@ -1014,18 +1170,18 @@ public class TKCore {
             setFocusable(true);
 
             textPaint.setColor(Color.WHITE);
-            textPaint.setTextSize(dp(context, 16f));
+            textPaint.setTextSize(dp(context, 16.5f));
             textPaint.setTypeface(Typeface.DEFAULT_BOLD);
             textPaint.setTextAlign(Paint.Align.LEFT);
 
             iconPaint.setColor(Color.WHITE);
             iconPaint.setStyle(Paint.Style.STROKE);
-            iconPaint.setStrokeWidth(dp(context, 2.3f));
+            iconPaint.setStrokeWidth(dp(context, 2.4f));
             iconPaint.setStrokeCap(Paint.Cap.ROUND);
             iconPaint.setStrokeJoin(Paint.Join.ROUND);
 
             borderPaint.setStyle(Paint.Style.STROKE);
-            borderPaint.setStrokeWidth(dp(context, 1.5f));
+            borderPaint.setStrokeWidth(dp(context, 1.6f));
         }
 
         @Override

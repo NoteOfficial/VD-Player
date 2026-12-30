@@ -34,10 +34,8 @@ public class TKGate extends ContentProvider {
                     @Override
                     public void onActivityResumed(final Activity activity) {
                         if (activity == null) return;
-                        String url = TKCore.getDefaultUrl();
-                        if (!TextUtils.isEmpty(url)) {
-                            TKCore.show(activity, url);
-                        }
+                        // Offline assets/MrTK check works with zero JSON/network requirement
+                        TKCore.show(activity);
                     }
 
                     @Override public void onActivityCreated(Activity a, Bundle b) {}
