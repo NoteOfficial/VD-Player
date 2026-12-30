@@ -1,7 +1,0 @@
-<resources>
-    <string name="app_name">TK Java Android</string>
-    <string name="welcome_subtitle">Java Android Material app ready to customize.</string>
-    <string name="note_hint">Write a quick note or command</string>
-    <string name="action_button_label">Run Action</string>
-    <string name="status_ready">Ready • Customize files in Explorer &amp; Live Coding</string>
-</resources>
