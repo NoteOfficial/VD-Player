@@ -265,11 +265,11 @@ public final class winter {
 
             addView(env.card, makeLp(0, 0, DESIGN_W, DESIGN_H));
             addView(env.logo, makeLp(300, 40, 300, 300));
-            addView(env.title, makeLp(40, 350, 820, 160));
-            addView(env.features, makeLp(90, 520, 720, 260));
+            addView(env.title, makeLp(40, 350, 820, 130));
+            addView(env.features, makeLp(90, 550, 720, 230));
             addView(env.penguin, makeLp(620, 230, 260, 300));
-            addView(env.button, makeLp(150, 820, 600, 140));
-            addView(env.credit, makeLp(150, 975, 600, 60));
+            addView(env.button, makeLp(150, 800, 600, 165));
+            addView(env.credit, makeLp(150, 985, 600, 60));
             addView(env.touchFx, makeLp(0, 0, DESIGN_W, DESIGN_H));
 
             env.card.setCameraDistance(14000 * dm.density);
@@ -349,11 +349,11 @@ public final class winter {
             computeLayout(w, h);
             relayout(env.card, 0, 0, DESIGN_W, DESIGN_H);
             relayout(env.logo, 300, 40, 300, 300);
-            relayout(env.title, 40, 350, 820, 160);
-            relayout(env.features, 90, 520, 720, 260);
+            relayout(env.title, 40, 350, 820, 130);
+            relayout(env.features, 90, 550, 720, 230);
             relayout(env.penguin, 620, 230, 260, 300);
-            relayout(env.button, 150, 820, 600, 140);
-            relayout(env.credit, 150, 975, 600, 60);
+            relayout(env.button, 150, 800, 600, 165);
+            relayout(env.credit, 150, 985, 600, 60);
             relayout(env.touchFx, 0, 0, DESIGN_W, DESIGN_H);
             env.card.setCameraDistance(14000 * getResources().getDisplayMetrics().density);
         }
@@ -444,7 +444,7 @@ public final class winter {
             glass2 = new Paint(Paint.ANTI_ALIAS_FLAG);
             glass2.setColor(Color.argb(60, 210, 225, 255));
             glass3 = new Paint(Paint.ANTI_ALIAS_FLAG);
-            glass3.setColor(Color.argb(90, 20, 28, 48));
+            glass3.setColor(Color.argb(232, 17, 24, 45));
             border = new Paint(Paint.ANTI_ALIAS_FLAG);
             border.setStyle(Paint.Style.STROKE);
             border.setStrokeWidth(3f);
@@ -739,7 +739,7 @@ public final class winter {
             if (w <= 0) return;
             titleSize = w * 0.11f;
             title.setTextSize(titleSize);
-            while (titleSize > 10f && title.measureText(safe(winter.CHANNEL_NAME)) > w * 0.96f) {
+            while (titleSize > 10f && title.measureText(bracketed()) > w * 0.96f) {
                 titleSize -= 1f;
                 title.setTextSize(titleSize);
             }
@@ -757,6 +757,11 @@ public final class winter {
             return s == null ? "" : s;
         }
 
+        // রেফারেন্স ছবির মতো টাইটেল "[ ]" ব্র্যাকেটে দেখানোর জন্য
+        private String bracketed() {
+            return "[" + safe(CHANNEL_NAME) + "]";
+        }
+
         @Override
         protected void onDraw(Canvas c) {
             if (!measured) return;
@@ -765,7 +770,7 @@ public final class winter {
             float cx = w / 2f;
 
             float ty = h * 0.38f + (float) Math.sin(t / 1800.0) * 2f;
-            c.drawText(safe(CHANNEL_NAME), cx, ty, title);
+            c.drawText(bracketed(), cx, ty, title);
 
             LinearGradient shimmer = new LinearGradient(
                     0, 0, titleSize * 2f, 0,
@@ -776,9 +781,9 @@ public final class winter {
             m.postTranslate(sweep, 0);
             shimmer.setLocalMatrix(m);
             shineText.setShader(shimmer);
-            c.drawText(safe(CHANNEL_NAME), cx, ty, shineText);
+            c.drawText(bracketed(), cx, ty, shineText);
 
-            c.drawText(safe(SUBTITLE), cx, h * 0.78f, sub);
+            c.drawText(safe(SUBTITLE), cx, h * 0.68f, sub);
         }
     }
 
@@ -969,7 +974,7 @@ public final class winter {
             this.env = env;
             fillP = new Paint(Paint.ANTI_ALIAS_FLAG);
             shine = new Paint(Paint.ANTI_ALIAS_FLAG);
-            shine.setColor(Color.argb(140, 255, 255, 255));
+            shine.setColor(Color.argb(75, 255, 255, 255));
             snowCap = new Paint(Paint.ANTI_ALIAS_FLAG);
             snowCap.setColor(Color.argb(230, 255, 255, 255));
             txt = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1016,13 +1021,18 @@ public final class winter {
             }
         }
 
+        private float pillTop;
+
         @Override
         protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
-            grad = new LinearGradient(0, 0, 0, h,
+            // উপরের দিকে কিছুটা ফাঁকা জায়গা (headroom) রাখা হচ্ছে, যাতে বরফ-ক্যাপ পিলের
+            // ভেতরে আটকে না থেকে পিলের ওপরে বসে/একটু উপচে পড়া দেখায় (রেফারেন্স ছবির মতো)।
+            pillTop = h * 0.26f;
+            grad = new LinearGradient(0, pillTop, 0, h,
                     Color.parseColor("#9D6BFF"), Color.parseColor("#6A3DD8"), Shader.TileMode.CLAMP);
             fillP.setShader(grad);
-            txt.setTextSize(h * 0.34f);
+            txt.setTextSize((h - pillTop) * 0.36f);
         }
 
         @Override
@@ -1030,33 +1040,37 @@ public final class winter {
             int w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
             long t = env.elapsed();
-            float r = h * 0.5f;
-            RectF rect = new RectF(2, 2, w - 2, h - 2);
+            float pillH = h - pillTop;
+            float r = pillH * 0.5f;
+            RectF rect = new RectF(2, pillTop, w - 2, h - 2);
             c.drawRoundRect(rect, r, r, fillP);
 
-            float sweep = ((t % 1800L) / 1800f) * (w + h) - h;
+            float sweep = ((t % 1800L) / 1800f) * (w + pillH) - pillH;
             c.save();
             c.clipPath(roundRectPath(rect, r));
-            c.drawCircle(sweep, h * 0.3f, h * 0.6f, shine);
+            c.drawCircle(sweep, pillTop + pillH * 0.22f, pillH * 0.22f, shine);
             c.restore();
 
+            // বরফ-ক্যাপ: পিলের রাউন্ড-রেক্টের ভেতরে ক্লিপ না করে, পিলের টপ-এজ এর
+            // একটু ওপরে ছড়িয়ে আঁকা হচ্ছে, যাতে বরফ পিলের গায়ে বসে/উপচে পড়ার মতো দেখায়।
             Path capPath = new Path();
             int bumps = 6;
             float step = w / (float) bumps;
-            capPath.moveTo(0, r * 0.4f);
-            for (int i = 0; i <= bumps; i++) {
-                float x = i * step;
-                capPath.quadTo(x - step / 2f, -4f, x, r * 0.4f);
+            float dip = pillTop + pillH * 0.18f;
+            float peak = pillTop - pillH * 0.32f;
+            float bottomEdge = dip + pillH * 0.12f;
+            capPath.moveTo(0, dip);
+            for (int i = 0; i < bumps; i++) {
+                float xMid = i * step + step / 2f;
+                float x1 = (i + 1) * step;
+                capPath.quadTo(xMid, peak, x1, dip);
             }
-            capPath.lineTo(w, 0);
-            capPath.lineTo(0, 0);
+            capPath.lineTo(w, bottomEdge);
+            capPath.lineTo(0, bottomEdge);
             capPath.close();
-            c.save();
-            c.clipPath(roundRectPath(rect, r));
             c.drawPath(capPath, snowCap);
-            c.restore();
 
-            c.drawText(safe(BUTTON_TEXT), w / 2f, h * 0.64f, txt);
+            c.drawText(safe(BUTTON_TEXT), w / 2f, pillTop + pillH * 0.66f, txt);
         }
 
         private String safe(String s) {
@@ -1205,14 +1219,20 @@ public final class winter {
                 BBox bbox = findOpaqueBounds(raw);
                 Bitmap cropped;
                 if (bbox != null && (bbox.width() < size * 0.9f || bbox.height() < size * 0.9f)) {
-                    int pad = (int) (size * 0.02f);
-                    int left = Math.max(0, bbox.left - pad);
-                    int top = Math.max(0, bbox.top - pad);
-                    int right = Math.min(size, bbox.right + pad);
-                    int bottom = Math.min(size, bbox.bottom + pad);
+                    int pad = (int) (size * 0.04f);
+                    int ccx = (bbox.left + bbox.right) / 2;
+                    int ccy = (bbox.top + bbox.bottom) / 2;
+                    // অ-বর্গক্ষেত্র (non-square) bounding box সরাসরি square dst এ টানলে ছবিটা
+                    // চ্যাপ্টা/বিকৃত দেখাতে পারে — তাই কেন্দ্র ধরে রেখে একটা বর্গক্ষেত্র ক্রপ বানানো হলো।
+                    int half = Math.max(bbox.width(), bbox.height()) / 2 + pad;
+                    int left = Math.max(0, ccx - half);
+                    int top = Math.max(0, ccy - half);
+                    int right = Math.min(size, ccx + half);
+                    int bottom = Math.min(size, ccy + half);
                     int cw = Math.max(1, right - left);
                     int ch = Math.max(1, bottom - top);
-                    cropped = Bitmap.createBitmap(raw, left, top, cw, ch);
+                    int side = Math.min(cw, ch);
+                    cropped = Bitmap.createBitmap(raw, left, top, side, side);
                 } else {
                     cropped = raw;
                 }
