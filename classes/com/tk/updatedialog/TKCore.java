@@ -752,7 +752,7 @@ public class TKCore {
     }
 
     /**
-     * Soft 3D Dual-Theme Card with smooth BlurMaskFilter Glow (no harsh border bands)
+     * Soft 3D Dual-Theme Card matching reference layout, circuit lines, pixel clusters, 4 side icons & smooth aura
      */
     private static final class Soft3DDialogCard extends FrameLayout {
         private final boolean isDark;
@@ -760,7 +760,9 @@ public class TKCore {
         private final Paint headerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint wavePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint waveGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint techPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint softGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint iconCardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -769,7 +771,7 @@ public class TKCore {
         private final RectF cardRect = new RectF();
 
         private float sweepAngle = 0f;
-        private float pulse = 0.75f;
+        private float pulse = 0.78f;
         private float wavePhase = 0f;
 
         private ValueAnimator sweepAnim;
@@ -783,22 +785,28 @@ public class TKCore {
             setLayerType(LAYER_TYPE_SOFTWARE, null);
 
             borderPaint.setStyle(Paint.Style.STROKE);
-            borderPaint.setStrokeWidth(dp(context, isDark ? 2.2f : 1.6f));
+            borderPaint.setStrokeWidth(dp(context, isDark ? 2.1f : 1.5f));
 
             softGlowPaint.setStyle(Paint.Style.STROKE);
-            softGlowPaint.setStrokeWidth(dp(context, 7f));
-            softGlowPaint.setMaskFilter(new BlurMaskFilter(dp(context, 14f), BlurMaskFilter.Blur.NORMAL));
+            softGlowPaint.setStrokeWidth(dp(context, 8f));
+            softGlowPaint.setMaskFilter(new BlurMaskFilter(dp(context, 16f), BlurMaskFilter.Blur.NORMAL));
 
             wavePaint.setStyle(Paint.Style.STROKE);
             wavePaint.setStrokeWidth(dp(context, 2.3f));
             wavePaint.setStrokeCap(Paint.Cap.ROUND);
             wavePaint.setStrokeJoin(Paint.Join.ROUND);
 
+            waveGlowPaint.setStyle(Paint.Style.STROKE);
+            waveGlowPaint.setStrokeWidth(dp(context, 6f));
+            waveGlowPaint.setStrokeCap(Paint.Cap.ROUND);
+            waveGlowPaint.setMaskFilter(new BlurMaskFilter(dp(context, 7f), BlurMaskFilter.Blur.NORMAL));
+
             techPaint.setStyle(Paint.Style.STROKE);
-            techPaint.setStrokeWidth(dp(context, 1.1f));
+            techPaint.setStrokeWidth(dp(context, 1.15f));
+            techPaint.setStrokeCap(Paint.Cap.ROUND);
 
             iconStrokePaint.setStyle(Paint.Style.STROKE);
-            iconStrokePaint.setStrokeWidth(dp(context, 1.8f));
+            iconStrokePaint.setStrokeWidth(dp(context, 1.85f));
             iconStrokePaint.setStrokeCap(Paint.Cap.ROUND);
             iconStrokePaint.setStrokeJoin(Paint.Join.ROUND);
         }
@@ -819,7 +827,7 @@ public class TKCore {
             stopAnims();
 
             sweepAnim = ValueAnimator.ofFloat(0f, 360f);
-            sweepAnim.setDuration(isDark ? 3800L : 5400L);
+            sweepAnim.setDuration(isDark ? 4200L : 6200L);
             sweepAnim.setRepeatCount(ValueAnimator.INFINITE);
             sweepAnim.setInterpolator(new LinearInterpolator());
             sweepAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
@@ -831,8 +839,8 @@ public class TKCore {
             });
             sweepAnim.start();
 
-            pulseAnim = ValueAnimator.ofFloat(0.65f, 1.0f);
-            pulseAnim.setDuration(2500L);
+            pulseAnim = ValueAnimator.ofFloat(0.68f, 1.0f);
+            pulseAnim.setDuration(2600L);
             pulseAnim.setRepeatMode(ValueAnimator.REVERSE);
             pulseAnim.setRepeatCount(ValueAnimator.INFINITE);
             pulseAnim.setInterpolator(new AccelerateDecelerateInterpolator());
@@ -846,7 +854,7 @@ public class TKCore {
             pulseAnim.start();
 
             waveAnim = ValueAnimator.ofFloat(0f, (float) (Math.PI * 2));
-            waveAnim.setDuration(3800L);
+            waveAnim.setDuration(3600L);
             waveAnim.setRepeatCount(ValueAnimator.INFINITE);
             waveAnim.setInterpolator(new LinearInterpolator());
             waveAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
@@ -875,11 +883,11 @@ public class TKCore {
             cardRect.set(pad, pad, w - pad, h - pad);
             float radius = dp(getContext(), 28);
 
-            // Smooth blurred aura (no stepped borders)
-            int glowAlpha = (int) ((isDark ? 92 : 76) * pulse);
+            // Smooth blurred aura around card
+            int glowAlpha = (int) ((isDark ? 95 : 75) * pulse);
             softGlowPaint.setColor(isDark
                     ? Color.argb(glowAlpha, 129, 140, 248)
-                    : Color.argb(glowAlpha, 125, 211, 252));
+                    : Color.argb(glowAlpha, 148, 210, 245));
             canvas.drawRoundRect(cardRect, radius, radius, softGlowPaint);
 
             int save = canvas.save();
@@ -887,7 +895,7 @@ public class TKCore {
             clip.addRoundRect(cardRect, radius, radius, Path.Direction.CW);
             canvas.clipPath(clip);
 
-            float headerH = Math.min(cardRect.height() * 0.49f, dp(getContext(), 242));
+            float headerH = Math.min(cardRect.height() * 0.50f, dp(getContext(), 252));
 
             if (isDark) {
                 bgPaint.setShader(new LinearGradient(
@@ -911,8 +919,10 @@ public class TKCore {
                 ));
                 canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.58f, cardRect.right, cardRect.top + headerH + 2, fadePaint);
 
-                wavePaint.setColor(Color.argb(175, 165, 243, 252));
-                techPaint.setColor(Color.argb(75, 148, 163, 184));
+                wavePaint.setColor(Color.argb(200, 165, 243, 252));
+                waveGlowPaint.setColor(Color.argb(110, 56, 189, 248));
+                techPaint.setColor(Color.argb(95, 148, 163, 184));
+                dotPaint.setColor(Color.argb(120, 196, 181, 253));
             } else {
                 bgPaint.setShader(new LinearGradient(
                         0, cardRect.top, 0, cardRect.bottom,
@@ -922,8 +932,8 @@ public class TKCore {
                 canvas.drawRect(cardRect, bgPaint);
 
                 headerPaint.setShader(new LinearGradient(
-                        cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH * 0.86f,
-                        new int[]{Color.parseColor("#67C9BF"), Color.parseColor("#8CA6DB"), Color.parseColor("#A58BD9")},
+                        cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH * 0.88f,
+                        new int[]{Color.parseColor("#6CC9BE"), Color.parseColor("#8CA6DB"), Color.parseColor("#A58BD9")},
                         new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP
                 ));
                 canvas.drawRect(cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH, headerPaint);
@@ -935,54 +945,71 @@ public class TKCore {
                 ));
                 canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.62f, cardRect.right, cardRect.top + headerH + 2, fadePaint);
 
-                wavePaint.setColor(Color.argb(195, 255, 255, 255));
-                techPaint.setColor(Color.argb(95, 255, 255, 255));
+                wavePaint.setColor(Color.argb(215, 255, 255, 255));
+                waveGlowPaint.setColor(Color.argb(110, 186, 230, 253));
+                techPaint.setColor(Color.argb(110, 255, 255, 255));
+                dotPaint.setColor(Color.argb(135, 255, 255, 255));
             }
 
-            // Tech lines
-            float lX = cardRect.left + dp(getContext(), 14);
-            float rX = cardRect.right - dp(getContext(), 14);
-            float tY = cardRect.top + dp(getContext(), 100);
-            canvas.drawLine(lX, tY, lX + dp(getContext(), 54), tY, techPaint);
-            canvas.drawLine(lX + dp(getContext(), 54), tY, lX + dp(getContext(), 76), tY + dp(getContext(), 16), techPaint);
-            canvas.drawLine(rX, tY - dp(getContext(), 12), rX - dp(getContext(), 56), tY - dp(getContext(), 12), techPaint);
-            canvas.drawLine(rX - dp(getContext(), 56), tY - dp(getContext(), 12), rX - dp(getContext(), 78), tY + dp(getContext(), 8), techPaint);
+            // Left & Right Circuit Bus Lines + Pixel/Dot Matrix Clusters
+            float lX = cardRect.left + dp(getContext(), 6);
+            float rX = cardRect.right - dp(getContext(), 6);
+            float midY = cardRect.top + dp(getContext(), 108);
 
-            // Animated Left & Right Waveforms
-            float waveY = cardRect.top + dp(getContext(), 80);
-            float bob = (float) Math.sin(wavePhase * 0.8f) * dp(getContext(), 3f);
+            // Left circuit lines
+            canvas.drawLine(lX, midY - dp(24), lX + dp(46), midY - dp(24), techPaint);
+            canvas.drawLine(lX + dp(46), midY - dp(24), lX + dp(68), midY - dp(8), techPaint);
+            canvas.drawLine(lX, midY + dp(18), lX + dp(62), midY + dp(18), techPaint);
+            canvas.drawCircle(lX + dp(68), midY - dp(8), dp(2.2f), dotPaint);
+            drawDotMatrix(canvas, lX + dp(8), midY + dp(28), 5, 3, dp(5.5f), dp(4.5f));
+
+            // Right circuit lines
+            canvas.drawLine(rX, midY - dp(32), rX - dp(48), midY - dp(32), techPaint);
+            canvas.drawLine(rX - dp(48), midY - dp(32), rX - dp(72), midY - dp(16), techPaint);
+            canvas.drawLine(rX, midY + dp(12), rX - dp(64), midY + dp(12), techPaint);
+            canvas.drawCircle(rX - dp(72), midY - dp(16), dp(2.2f), dotPaint);
+            drawDotMatrix(canvas, rX - dp(42), midY - dp(58), 5, 3, dp(5.5f), dp(4.5f));
+
+            // Animated Left & Right Waveforms with soft glow
+            float waveY = cardRect.top + dp(getContext(), 84);
+            float bob = (float) Math.sin(wavePhase * 0.8f) * dp(getContext(), 2.8f);
             Path leftW = new Path();
             for (int i = 0; i <= 36; i++) {
-                float px = cardRect.left + dp(getContext(), 14) + (cardRect.width() * 0.21f) * (i / 36f);
-                float py = waveY + bob + (float) Math.sin(i * 0.55f + wavePhase) * dp(getContext(), 9.5f);
+                float px = cardRect.left + dp(getContext(), 6) + (cardRect.width() * 0.23f) * (i / 36f);
+                float py = waveY + bob + (float) Math.sin(i * 0.56f + wavePhase) * dp(getContext(), 10.5f);
                 if (i == 0) leftW.moveTo(px, py);
                 else leftW.lineTo(px, py);
             }
+            canvas.drawPath(leftW, waveGlowPaint);
             canvas.drawPath(leftW, wavePaint);
 
             Path rightW = new Path();
             for (int i = 0; i <= 36; i++) {
-                float px = cardRect.right - dp(getContext(), 14) - (cardRect.width() * 0.21f) * (i / 36f);
-                float py = waveY - bob + (float) Math.cos(i * 0.55f + wavePhase) * dp(getContext(), 9.5f);
+                float px = cardRect.right - dp(getContext(), 6) - (cardRect.width() * 0.23f) * (i / 36f);
+                float py = waveY - bob + (float) Math.cos(i * 0.56f + wavePhase) * dp(getContext(), 10.5f);
                 if (i == 0) rightW.moveTo(px, py);
                 else rightW.lineTo(px, py);
             }
+            canvas.drawPath(rightW, waveGlowPaint);
             canvas.drawPath(rightW, wavePaint);
 
-            // 4 Side 3D Icons
+            // 4 Side 3D Icons positioned like reference screenshot
             float s = dp(getContext(), 34);
-            float floatY = (float) Math.sin(wavePhase) * dp(getContext(), 3.6f);
-            draw3DSideIcon(canvas, cardRect.left + dp(getContext(), 64), cardRect.top + dp(getContext(), 38) + floatY, s, 0);
-            draw3DSideIcon(canvas, cardRect.left + dp(getContext(), 28), cardRect.top + dp(getContext(), 134) - floatY, s, 1);
-            draw3DSideIcon(canvas, cardRect.right - dp(getContext(), 62), cardRect.top + dp(getContext(), 36) - floatY, s, 2);
-            draw3DSideIcon(canvas, cardRect.right - dp(getContext(), 28), cardRect.top + dp(getContext(), 134) + floatY, s, 3);
+            float floatY = (float) Math.sin(wavePhase) * dp(getContext(), 3.4f);
+            draw3DSideIcon(canvas, cardRect.left + dp(getContext(), 66), cardRect.top + dp(getContext(), 38) + floatY, s, 0);   // Play
+            draw3DSideIcon(canvas, cardRect.left + dp(getContext(), 56), cardRect.top + dp(getContext(), 146) - floatY, s, 1);  // Gear
+            draw3DSideIcon(canvas, cardRect.right - dp(getContext(), 66), cardRect.top + dp(getContext(), 38) - floatY, s, 2);  // Doc/Edit
+            draw3DSideIcon(canvas, cardRect.right - dp(getContext(), 56), cardRect.top + dp(getContext(), 146) + floatY, s, 3); // Chat
 
-            // Plus accents
+            // Plus & 4-point sparkles
             sparklePaint.setStyle(Paint.Style.STROKE);
             sparklePaint.setStrokeWidth(dp(getContext(), 1.8f));
-            sparklePaint.setColor(Color.argb((int) (190 * pulse), 255, 255, 255));
-            drawPlus(canvas, cardRect.left + dp(getContext(), 26), cardRect.top + dp(getContext(), 44), dp(getContext(), 5.5f));
-            drawPlus(canvas, cardRect.right - dp(getContext(), 104), cardRect.top + dp(getContext(), 72), dp(getContext(), 4.5f));
+            sparklePaint.setColor(Color.argb((int) (210 * pulse), 255, 255, 255));
+            drawPlus(canvas, cardRect.left + dp(getContext(), 28), cardRect.top + dp(getContext(), 44), dp(getContext(), 5.5f));
+            drawPlus(canvas, cardRect.right - dp(getContext(), 112), cardRect.top + dp(getContext(), 76), dp(getContext(), 4.5f));
+
+            sparklePaint.setStyle(Paint.Style.FILL);
+            drawFourSparkle(canvas, cardRect.left + dp(getContext(), 156), cardRect.top + dp(getContext(), 38), dp(getContext(), 8.5f) * pulse);
 
             canvas.restoreToCount(save);
 
@@ -1002,13 +1029,33 @@ public class TKCore {
             canvas.drawRoundRect(cardRect, radius, radius, borderPaint);
         }
 
+        private void drawDotMatrix(Canvas canvas, float startX, float startY, int cols, int rows, float dx, float dy) {
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    if ((r + c) % 3 == 0) continue;
+                    canvas.drawCircle(startX + c * dx, startY + r * dy, dp(1.1f), dotPaint);
+                }
+            }
+        }
+
+        private void drawFourSparkle(Canvas canvas, float cx, float cy, float r) {
+            Path p = new Path();
+            p.moveTo(cx, cy - r);
+            p.quadraticTo(cx, cy, cx + r, cy);
+            p.quadraticTo(cx, cy, cx, cy + r);
+            p.quadraticTo(cx, cy, cx - r, cy);
+            p.quadraticTo(cx, cy, cx, cy - r);
+            p.close();
+            canvas.drawPath(p, sparklePaint);
+        }
+
         private void draw3DSideIcon(Canvas canvas, float cx, float cy, float size, int type) {
             RectF r = new RectF(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy + size / 2f);
             float rad = dp(getContext(), 10);
             iconCardPaint.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom,
                     isDark
                             ? new int[]{Color.argb(215, 30, 41, 59), Color.argb(180, 15, 23, 42)}
-                            : new int[]{Color.argb(225, 255, 255, 255), Color.argb(175, 226, 232, 240)},
+                            : new int[]{Color.argb(228, 255, 255, 255), Color.argb(175, 226, 232, 240)},
                     new float[]{0f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(r, rad, rad, iconCardPaint);
 
@@ -1042,7 +1089,7 @@ public class TKCore {
     }
 
     /**
-     * Larger full-bleed App/Base64 Logo + Layered White & Gold 3D Pedestal + Orbiting Lights
+     * Reference-grade 3D Medallion Stage: twin glowing orbital ribbons, layered pedestal, full-bleed App/Base64 Logo & 3D stars
      */
     private static final class Animated3DLogoStage extends View {
         private final Bitmap iconBmp;
@@ -1050,6 +1097,7 @@ public class TKCore {
         private final boolean showApkBadge;
         private final Paint podPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint orbitGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint starPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -1073,7 +1121,13 @@ public class TKCore {
             setLayerType(LAYER_TYPE_SOFTWARE, null);
 
             ringPaint.setStyle(Paint.Style.STROKE);
-            ringPaint.setStrokeWidth(dp(context, 2.5f));
+            ringPaint.setStrokeWidth(dp(context, 2.8f));
+            ringPaint.setStrokeCap(Paint.Cap.ROUND);
+
+            orbitGlowPaint.setStyle(Paint.Style.STROKE);
+            orbitGlowPaint.setStrokeWidth(dp(context, 7.5f));
+            orbitGlowPaint.setStrokeCap(Paint.Cap.ROUND);
+            orbitGlowPaint.setMaskFilter(new BlurMaskFilter(dp(context, 7f), BlurMaskFilter.Blur.NORMAL));
 
             apkTextPaint.setColor(Color.WHITE);
             apkTextPaint.setTextSize(dp(context, 12f));
@@ -1111,39 +1165,47 @@ public class TKCore {
             if (w <= 0 || h <= 0) return;
 
             float cx = w / 2f;
-            float bob = (float) Math.sin(phase) * dp(getContext(), 3.5f);
-            float logoCy = h * 0.42f + bob;
-            float r = dp(getContext(), 54);
+            float bob = (float) Math.sin(phase) * dp(getContext(), 3.4f);
+            float logoCy = h * 0.41f + bob;
+            float r = dp(getContext(), 52);
 
-            // 1) Soft White 3D Pedestal Layer
-            RectF whiteBase = new RectF(cx - dp(getContext(), 84), h * 0.72f, cx + dp(getContext(), 84), h * 0.99f);
-            podPaint.setShader(new LinearGradient(whiteBase.left, whiteBase.top, whiteBase.right, whiteBase.bottom,
-                    new int[]{Color.parseColor("#FFFFFF"), Color.parseColor("#E2E8F0"), Color.parseColor("#CBD5E1")},
+            // 1) Multi-layered 3D Pedestal (outer soft ring + cream/gold inner disc)
+            RectF outerRim = new RectF(cx - dp(getContext(), 76), h * 0.72f, cx + dp(getContext(), 76), h * 0.99f);
+            podPaint.setShader(new LinearGradient(outerRim.left, outerRim.top, outerRim.right, outerRim.bottom,
+                    new int[]{Color.parseColor("#CBD5E1"), Color.parseColor("#94A3B8"), Color.parseColor("#64748B")},
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawOval(whiteBase, podPaint);
+            canvas.drawOval(outerRim, podPaint);
 
-            // 2) Soft Gold 3D Pedestal Layer on top
-            RectF goldDisc = new RectF(cx - dp(getContext(), 64), h * 0.69f, cx + dp(getContext(), 64), h * 0.89f);
+            RectF midStep = new RectF(cx - dp(getContext(), 64), h * 0.69f, cx + dp(getContext(), 64), h * 0.91f);
+            podPaint.setShader(new LinearGradient(midStep.left, midStep.top, midStep.right, midStep.bottom,
+                    new int[]{Color.parseColor("#F8FAFC"), Color.parseColor("#E2E8F0"), Color.parseColor("#94A3B8")},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawOval(midStep, podPaint);
+
+            RectF goldDisc = new RectF(cx - dp(getContext(), 50), h * 0.67f, cx + dp(getContext(), 50), h * 0.84f);
             podPaint.setShader(new LinearGradient(goldDisc.left, goldDisc.top, goldDisc.right, goldDisc.bottom,
                     new int[]{Color.parseColor("#FEF9C3"), Color.parseColor("#FDE047"), Color.parseColor("#D97706")},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawOval(goldDisc, podPaint);
 
-            // 3) Smooth Radial Light Aura (no border ring)
-            glowPaint.setShader(new RadialGradient(cx, logoCy, r * 2.15f,
-                    new int[]{Color.argb(150, 254, 240, 138), Color.argb(0, 254, 240, 138)},
+            // 2) Smooth Radial Aura
+            glowPaint.setShader(new RadialGradient(cx, logoCy, r * 2.1f,
+                    new int[]{Color.argb(165, 254, 240, 138), Color.argb(0, 254, 240, 138)},
                     new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawCircle(cx, logoCy, r * 2.15f, glowPaint);
+            canvas.drawCircle(cx, logoCy, r * 2.1f, glowPaint);
 
-            // 4) Orbiting Light Arcs
-            int saveOrbit = canvas.save();
-            canvas.rotate(-14f + (float) Math.sin(phase * 0.5f) * 6f, cx, logoCy);
-            ringPaint.setColor(Color.argb(220, 254, 240, 138));
-            canvas.drawOval(new RectF(cx - dp(getContext(), 86), logoCy - dp(getContext(), 24),
-                    cx + dp(getContext(), 86), logoCy + dp(getContext(), 24)), ringPaint);
-            canvas.restoreToCount(saveOrbit);
+            // 3) Back Orbital Light Ribbon
+            int saveOrbitBack = canvas.save();
+            canvas.rotate(-16f + (float) Math.sin(phase * 0.5f) * 5f, cx, logoCy);
+            RectF orbRect = new RectF(cx - dp(getContext(), 92), logoCy - dp(getContext(), 26),
+                    cx + dp(getContext(), 92), logoCy + dp(getContext(), 26));
+            orbitGlowPaint.setColor(Color.argb(140, 254, 240, 138));
+            canvas.drawArc(orbRect, 190f, 175f, false, orbitGlowPaint);
+            ringPaint.setColor(Color.argb(230, 254, 249, 195));
+            canvas.drawArc(orbRect, 190f, 175f, false, ringPaint);
+            canvas.restoreToCount(saveOrbitBack);
 
-            // 5) Full-bleed App / Base64 Logo
+            // 4) Full-bleed App / Base64 Logo
             int saveIcon = canvas.save();
             RectF iconRect = new RectF(cx - r, logoCy - r, cx + r, logoCy + r);
             Path clip = new Path();
@@ -1157,13 +1219,23 @@ public class TKCore {
             }
             canvas.restoreToCount(saveIcon);
 
-            // 6) Golden 3D Bevel Ring
-            ringPaint.setStrokeWidth(dp(getContext(), 5f));
+            // 5) Golden 3D Bevel Ring
+            ringPaint.setStrokeWidth(dp(getContext(), 5.2f));
             ringPaint.setShader(new LinearGradient(cx - r, logoCy - r, cx + r, logoCy + r,
                     new int[]{Color.parseColor("#FEF08A"), Color.parseColor("#F59E0B"), Color.parseColor("#B45309")},
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawCircle(cx, logoCy, r + dp(getContext(), 2.5f), ringPaint);
             ringPaint.setShader(null);
+
+            // 6) Front Orbital Light Ribbon
+            int saveOrbitFront = canvas.save();
+            canvas.rotate(-16f + (float) Math.sin(phase * 0.5f) * 5f, cx, logoCy);
+            ringPaint.setStrokeWidth(dp(getContext(), 2.8f));
+            orbitGlowPaint.setColor(Color.argb(150, 253, 224, 71));
+            canvas.drawArc(orbRect, 10f, 165f, false, orbitGlowPaint);
+            ringPaint.setColor(Color.argb(240, 254, 240, 138));
+            canvas.drawArc(orbRect, 10f, 165f, false, ringPaint);
+            canvas.restoreToCount(saveOrbitFront);
 
             if (showApkBadge) {
                 RectF apkBox = new RectF(cx - dp(getContext(), 24), logoCy + dp(getContext(), 18),
@@ -1175,9 +1247,9 @@ public class TKCore {
             }
 
             // 7) 3D Stars around logo
-            drawStar(canvas, cx - dp(getContext(), 72), logoCy - dp(getContext(), 8) - bob * 0.5f, dp(getContext(), 12));
-            drawStar(canvas, cx + dp(getContext(), 72), logoCy + dp(getContext(), 8) + bob * 0.5f, dp(getContext(), 14));
-            drawStar(canvas, cx + dp(getContext(), 44), logoCy - dp(getContext(), 48), dp(getContext(), 7.5f));
+            drawStar(canvas, cx - dp(getContext(), 74), logoCy - dp(getContext(), 10) - bob * 0.5f, dp(getContext(), 12.5f));
+            drawStar(canvas, cx + dp(getContext(), 74), logoCy + dp(getContext(), 10) + bob * 0.5f, dp(getContext(), 14.5f));
+            drawStar(canvas, cx + dp(getContext(), 46), logoCy - dp(getContext(), 48), dp(getContext(), 7.5f));
         }
 
         private void drawStar(Canvas canvas, float cx, float cy, float r) {
