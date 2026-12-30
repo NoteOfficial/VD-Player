@@ -976,38 +976,38 @@ public class TKCore {
 
             // Left circuit network (cyan / light-blue)
             Path leftCircuit = new Path();
-            leftCircuit.moveTo(lX, midY - d(26));
-            leftCircuit.lineTo(lX + d(44), midY - d(26));
-            leftCircuit.lineTo(lX + d(66), midY - d(10));
-            leftCircuit.lineTo(cx - d(68), midY - d(10));
-            leftCircuit.moveTo(lX, midY + d(20));
-            leftCircuit.lineTo(lX + d(58), midY + d(20));
-            leftCircuit.lineTo(lX + d(78), midY + d(38));
+            leftCircuit.moveTo(lX, midY - dp(getContext(), 26));
+            leftCircuit.lineTo(lX + dp(getContext(), 44), midY - dp(getContext(), 26));
+            leftCircuit.lineTo(lX + dp(getContext(), 66), midY - dp(getContext(), 10));
+            leftCircuit.lineTo(cx - dp(getContext(), 68), midY - dp(getContext(), 10));
+            leftCircuit.moveTo(lX, midY + dp(getContext(), 20));
+            leftCircuit.lineTo(lX + dp(getContext(), 58), midY + dp(getContext(), 20));
+            leftCircuit.lineTo(lX + dp(getContext(), 78), midY + dp(getContext(), 38));
             canvas.drawPath(leftCircuit, circuitLeftPaint);
-            canvas.drawCircle(lX + d(66), midY - d(10), d(2.2f), nodePaint);
-            canvas.drawCircle(lX + d(78), midY + d(38), d(2.2f), nodePaint);
-            drawDotMatrix(canvas, lX + d(10), midY + d(28), 6, 3, d(5.5f), d(4.5f));
+            canvas.drawCircle(lX + dp(getContext(), 66), midY - dp(getContext(), 10), dp(getContext(), 2.2f), nodePaint);
+            canvas.drawCircle(lX + dp(getContext(), 78), midY + dp(getContext(), 38), dp(getContext(), 2.2f), nodePaint);
+            drawDotMatrix(canvas, lX + dp(getContext(), 10), midY + dp(getContext(), 28), 6, 3, dp(getContext(), 5.5f), dp(getContext(), 4.5f));
 
             // Right circuit network (purple / lavender / soft-pink)
             Path rightCircuit = new Path();
-            rightCircuit.moveTo(rX, midY - d(34));
-            rightCircuit.lineTo(rX - d(46), midY - d(34));
-            rightCircuit.lineTo(rX - d(70), midY - d(18));
-            rightCircuit.lineTo(cx + d(68), midY - d(18));
-            rightCircuit.moveTo(rX, midY + d(14));
-            rightCircuit.lineTo(rX - d(60), midY + d(14));
-            rightCircuit.lineTo(rX - d(80), midY + d(30));
+            rightCircuit.moveTo(rX, midY - dp(getContext(), 34));
+            rightCircuit.lineTo(rX - dp(getContext(), 46), midY - dp(getContext(), 34));
+            rightCircuit.lineTo(rX - dp(getContext(), 70), midY - dp(getContext(), 18));
+            rightCircuit.lineTo(cx + dp(getContext(), 68), midY - dp(getContext(), 18));
+            rightCircuit.moveTo(rX, midY + dp(getContext(), 14));
+            rightCircuit.lineTo(rX - dp(getContext(), 60), midY + dp(getContext(), 14));
+            rightCircuit.lineTo(rX - dp(getContext(), 80), midY + dp(getContext(), 30));
             canvas.drawPath(rightCircuit, circuitRightPaint);
-            canvas.drawCircle(rX - d(70), midY - d(18), d(2.2f), nodePaint);
-            canvas.drawCircle(rX - d(80), midY + d(30), d(2.2f), nodePaint);
-            drawDotMatrix(canvas, rX - d(46), midY - d(62), 6, 3, d(5.5f), d(4.5f));
+            canvas.drawCircle(rX - dp(getContext(), 70), midY - dp(getContext(), 18), dp(getContext(), 2.2f), nodePaint);
+            canvas.drawCircle(rX - dp(getContext(), 80), midY + dp(getContext(), 30), dp(getContext(), 2.2f), nodePaint);
+            drawDotMatrix(canvas, rX - dp(getContext(), 46), midY - dp(getContext(), 62), 6, 3, dp(getContext(), 5.5f), dp(getContext(), 4.5f));
 
             // Left & Right Electronic Waveforms
             float waveY = cardRect.top + dp(getContext(), 84);
             float bob = (float) Math.sin(wavePhase * 0.7f) * dp(getContext(), 2.2f);
             Path leftW = new Path();
             for (int i = 0; i <= 38; i++) {
-                float px = lX + d(4) + (cardRect.width() * 0.22f) * (i / 38f);
+                float px = lX + dp(getContext(), 4) + (cardRect.width() * 0.22f) * (i / 38f);
                 float py = waveY + bob + (float) Math.sin(i * 0.56f + wavePhase) * dp(getContext(), 10.5f);
                 if (i == 0) leftW.moveTo(px, py);
                 else leftW.lineTo(px, py);
@@ -1017,7 +1017,7 @@ public class TKCore {
 
             Path rightW = new Path();
             for (int i = 0; i <= 38; i++) {
-                float px = rX - d(4) - (cardRect.width() * 0.22f) * (i / 38f);
+                float px = rX - dp(getContext(), 4) - (cardRect.width() * 0.22f) * (i / 38f);
                 float py = waveY - bob + (float) Math.cos(i * 0.56f + wavePhase) * dp(getContext(), 10.5f);
                 if (i == 0) rightW.moveTo(px, py);
                 else rightW.lineTo(px, py);
@@ -1028,20 +1028,20 @@ public class TKCore {
             // Exactly 4 Glassmorphism Square Side Icons
             float s = dp(getContext(), 34);
             float floatY = (float) Math.sin(wavePhase) * dp(getContext(), 2.8f);
-            drawGlassSideIcon(canvas, cardRect.left + d(68), cardRect.top + d(38) + floatY, s, 0);   // Upper-left: Play
-            drawGlassSideIcon(canvas, cardRect.left + d(56), cardRect.top + d(148) - floatY, s, 1);  // Lower-left: Gear
-            drawGlassSideIcon(canvas, cardRect.right - d(68), cardRect.top + d(38) - floatY, s, 2);  // Upper-right: Edit/Doc
-            drawGlassSideIcon(canvas, cardRect.right - d(56), cardRect.top + d(148) + floatY, s, 3); // Lower-right: Chat
+            drawGlassSideIcon(canvas, cardRect.left + dp(getContext(), 68), cardRect.top + dp(getContext(), 38) + floatY, s, 0);   // Upper-left: Play
+            drawGlassSideIcon(canvas, cardRect.left + dp(getContext(), 56), cardRect.top + dp(getContext(), 148) - floatY, s, 1);  // Lower-left: Gear
+            drawGlassSideIcon(canvas, cardRect.right - dp(getContext(), 68), cardRect.top + dp(getContext(), 38) - floatY, s, 2);  // Upper-right: Edit/Doc
+            drawGlassSideIcon(canvas, cardRect.right - dp(getContext(), 56), cardRect.top + dp(getContext(), 148) + floatY, s, 3); // Lower-right: Chat
 
             // Plus & 4-point sparkles
             sparklePaint.setStyle(Paint.Style.STROKE);
             sparklePaint.setStrokeWidth(dp(getContext(), 1.8f));
             sparklePaint.setColor(Color.argb((int) (215 * pulse), 255, 255, 255));
-            drawPlus(canvas, cardRect.left + d(28), cardRect.top + d(44), d(5.5f));
-            drawPlus(canvas, cardRect.right - d(112), cardRect.top + d(76), d(4.5f));
+            drawPlus(canvas, cardRect.left + dp(getContext(), 28), cardRect.top + dp(getContext(), 44), dp(getContext(), 5.5f));
+            drawPlus(canvas, cardRect.right - dp(getContext(), 112), cardRect.top + dp(getContext(), 76), dp(getContext(), 4.5f));
 
             sparklePaint.setStyle(Paint.Style.FILL);
-            drawFourSparkle(canvas, cx + d(48), cardRect.top + d(38), d(8.5f) * pulse);
+            drawFourSparkle(canvas, cx + dp(getContext(), 48), cardRect.top + dp(getContext(), 38), dp(getContext(), 8.5f) * pulse);
 
             canvas.restoreToCount(save);
 
@@ -1065,7 +1065,7 @@ public class TKCore {
             for (int r = 0; r < rows; r++) {
                 for (int c = 0; c < cols; c++) {
                     if ((r + c) % 3 == 0) continue;
-                    canvas.drawCircle(startX + c * dx, startY + r * dy, d(1.1f), dotPaint);
+                    canvas.drawCircle(startX + c * dx, startY + r * dy, dp(getContext(), 1.1f), dotPaint);
                 }
             }
         }
@@ -1073,10 +1073,10 @@ public class TKCore {
         private void drawFourSparkle(Canvas canvas, float cx, float cy, float r) {
             Path p = new Path();
             p.moveTo(cx, cy - r);
-            p.quadraticTo(cx, cy, cx + r, cy);
-            p.quadraticTo(cx, cy, cx, cy + r);
-            p.quadraticTo(cx, cy, cx - r, cy);
-            p.quadraticTo(cx, cy, cx, cy - r);
+            p.quadTo(cx, cy, cx + r, cy);
+            p.quadTo(cx, cy, cx, cy + r);
+            p.quadTo(cx, cy, cx - r, cy);
+            p.quadTo(cx, cy, cx, cy - r);
             p.close();
             canvas.drawPath(p, sparklePaint);
         }
@@ -1195,8 +1195,6 @@ public class TKCore {
             apkTextPaint.setTextAlign(Paint.Align.CENTER);
         }
 
-        private int d(float v) { return dp(getContext(), v); }
-
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
@@ -1232,19 +1230,19 @@ public class TKCore {
             float r = dp(getContext(), 48);
 
             // 1) Multi-layered Futuristic 3D Pedestal
-            RectF outerPed = new RectF(cx - d(78), h * 0.72f, cx + d(78), h * 0.99f);
+            RectF outerPed = new RectF(cx - dp(getContext(), 78), h * 0.72f, cx + dp(getContext(), 78), h * 0.99f);
             podPaint.setShader(new LinearGradient(outerPed.left, outerPed.top, outerPed.right, outerPed.bottom,
                     new int[]{Color.parseColor("#CBD5E1"), Color.parseColor("#94A3B8"), Color.parseColor("#64748B")},
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawOval(outerPed, podPaint);
 
-            RectF midPed = new RectF(cx - d(66), h * 0.69f, cx + d(66), h * 0.91f);
+            RectF midPed = new RectF(cx - dp(getContext(), 66), h * 0.69f, cx + dp(getContext(), 66), h * 0.91f);
             podPaint.setShader(new LinearGradient(midPed.left, midPed.top, midPed.right, midPed.bottom,
                     new int[]{Color.parseColor("#F8FAFC"), Color.parseColor("#E0E7FF"), Color.parseColor("#94A3B8")},
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawOval(midPed, podPaint);
 
-            RectF goldPed = new RectF(cx - d(50), h * 0.67f, cx + d(50), h * 0.84f);
+            RectF goldPed = new RectF(cx - dp(getContext(), 50), h * 0.67f, cx + dp(getContext(), 50), h * 0.84f);
             podPaint.setShader(new LinearGradient(goldPed.left, goldPed.top, goldPed.right, goldPed.bottom,
                     new int[]{Color.parseColor("#FEF9C3"), Color.parseColor("#FDE047"), Color.parseColor("#D97706")},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
@@ -1257,10 +1255,10 @@ public class TKCore {
             canvas.drawCircle(cx, logoCy, r * 2.15f, glowPaint);
 
             // 3) Back Golden Orbital Rings (continuous rotation)
-            RectF orb1 = new RectF(cx - d(96), logoCy - d(26), cx + d(96), logoCy + d(26));
-            RectF orb2 = new RectF(cx - d(86), logoCy - d(34), cx + d(86), logoCy + d(34));
-            drawOrbitArc(canvas, cx, logoCy, orb1, -18f + orbitAngle * 0.25f, 185f, 180f, d(3.0f), d(8f));
-            drawOrbitArc(canvas, cx, logoCy, orb2, 22f - orbitAngle * 0.18f, 200f, 165f, d(2.0f), d(6f));
+            RectF orb1 = new RectF(cx - dp(getContext(), 96), logoCy - dp(getContext(), 26), cx + dp(getContext(), 96), logoCy + dp(getContext(), 26));
+            RectF orb2 = new RectF(cx - dp(getContext(), 86), logoCy - dp(getContext(), 34), cx + dp(getContext(), 86), logoCy + dp(getContext(), 34));
+            drawOrbitArc(canvas, cx, logoCy, orb1, -18f + orbitAngle * 0.25f, 185f, 180f, dp(getContext(), 3.0f), dp(getContext(), 8f));
+            drawOrbitArc(canvas, cx, logoCy, orb2, 22f - orbitAngle * 0.18f, 200f, 165f, dp(getContext(), 2.0f), dp(getContext(), 6f));
 
             // 4) Central Circular Medallion (Android APK silhouette by default, or custom Base64 logo)
             RectF iconRect = new RectF(cx - r, logoCy - r, cx + r, logoCy + r);
@@ -1281,34 +1279,34 @@ public class TKCore {
             canvas.restoreToCount(saveIcon);
 
             // Inner illuminated ring
-            ringPaint.setStrokeWidth(d(2.0f));
+            ringPaint.setStrokeWidth(dp(getContext(), 2.0f));
             ringPaint.setColor(Color.argb(180, 255, 251, 235));
-            canvas.drawCircle(cx, logoCy, r - d(1.5f), ringPaint);
+            canvas.drawCircle(cx, logoCy, r - dp(getContext(), 1.5f), ringPaint);
 
             // Outer metallic gold medallion border
-            ringPaint.setStrokeWidth(d(5.4f));
+            ringPaint.setStrokeWidth(dp(getContext(), 5.4f));
             ringPaint.setShader(new LinearGradient(iconRect.left, iconRect.top, iconRect.right, iconRect.bottom,
                     new int[]{Color.parseColor("#FEF08A"), Color.parseColor("#F59E0B"), Color.parseColor("#B45309")},
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawCircle(cx, logoCy, r + d(2.2f), ringPaint);
+            canvas.drawCircle(cx, logoCy, r + dp(getContext(), 2.2f), ringPaint);
             ringPaint.setShader(null);
 
             // 5) Front Golden Orbital Rings (overlapping in front of medallion)
-            drawOrbitArc(canvas, cx, logoCy, orb1, -18f + orbitAngle * 0.25f, 5f, 175f, d(3.0f), d(8f));
-            drawOrbitArc(canvas, cx, logoCy, orb2, 22f - orbitAngle * 0.18f, 20f, 160f, d(2.0f), d(6f));
+            drawOrbitArc(canvas, cx, logoCy, orb1, -18f + orbitAngle * 0.25f, 5f, 175f, dp(getContext(), 3.0f), dp(getContext(), 8f));
+            drawOrbitArc(canvas, cx, logoCy, orb2, 22f - orbitAngle * 0.18f, 20f, 160f, dp(getContext(), 2.0f), dp(getContext(), 6f));
 
             if (showApkBadge && customBmp != null) {
-                RectF apkBox = new RectF(cx - d(24), logoCy + d(18), cx + d(24), logoCy + d(38));
+                RectF apkBox = new RectF(cx - dp(getContext(), 24), logoCy + dp(getContext(), 18), cx + dp(getContext(), 24), logoCy + dp(getContext(), 38));
                 apkBoxPaint.setColor(Color.parseColor("#10B981"));
-                canvas.drawRoundRect(apkBox, d(6), d(6), apkBoxPaint);
+                canvas.drawRoundRect(apkBox, dp(getContext(), 6), dp(getContext(), 6), apkBoxPaint);
                 Paint.FontMetrics fm = apkTextPaint.getFontMetrics();
                 canvas.drawText("APK", cx, apkBox.centerY() - (fm.ascent + fm.descent) / 2f, apkTextPaint);
             }
 
             // 6) Floating 3D Golden Stars
-            drawStar(canvas, cx - d(74), logoCy - d(10) - bob * 0.5f, d(12.5f));
-            drawStar(canvas, cx + d(74), logoCy + d(10) + bob * 0.5f, d(14.5f));
-            drawStar(canvas, cx + d(46), logoCy - d(48), d(7.5f));
+            drawStar(canvas, cx - dp(getContext(), 74), logoCy - dp(getContext(), 10) - bob * 0.5f, dp(getContext(), 12.5f));
+            drawStar(canvas, cx + dp(getContext(), 74), logoCy + dp(getContext(), 10) + bob * 0.5f, dp(getContext(), 14.5f));
+            drawStar(canvas, cx + dp(getContext(), 46), logoCy - dp(getContext(), 48), dp(getContext(), 7.5f));
         }
 
         private void drawOrbitArc(Canvas canvas, float cx, float cy, RectF rect,
@@ -1335,7 +1333,7 @@ public class TKCore {
             // Antennae
             Paint ant = new Paint(Paint.ANTI_ALIAS_FLAG);
             ant.setColor(Color.parseColor("#0284C7"));
-            ant.setStrokeWidth(d(3.2f));
+            ant.setStrokeWidth(dp(getContext(), 3.2f));
             ant.setStrokeCap(Paint.Cap.ROUND);
             canvas.drawLine(cx - r * 0.32f, cy - r * 0.52f, cx - r * 0.52f, cy - r * 0.78f, ant);
             canvas.drawLine(cx + r * 0.32f, cy - r * 0.52f, cx + r * 0.52f, cy - r * 0.78f, ant);
@@ -1347,21 +1345,21 @@ public class TKCore {
             // Eyes
             Paint eye = new Paint(Paint.ANTI_ALIAS_FLAG);
             eye.setColor(Color.WHITE);
-            canvas.drawCircle(cx - r * 0.22f, cy - r * 0.42f, d(3.2f), eye);
-            canvas.drawCircle(cx + r * 0.22f, cy - r * 0.42f, d(3.2f), eye);
+            canvas.drawCircle(cx - r * 0.22f, cy - r * 0.42f, dp(getContext(), 3.2f), eye);
+            canvas.drawCircle(cx + r * 0.22f, cy - r * 0.42f, dp(getContext(), 3.2f), eye);
 
             // Body
             RectF torso = new RectF(cx - r * 0.52f, cy - r * 0.04f, cx + r * 0.52f, cy + r * 0.55f);
-            canvas.drawRoundRect(torso, d(8), d(8), body);
+            canvas.drawRoundRect(torso, dp(getContext(), 8), dp(getContext(), 8), body);
 
             // Legs
-            canvas.drawRoundRect(new RectF(cx - r * 0.32f, cy + r * 0.52f, cx - r * 0.12f, cy + r * 0.82f), d(4), d(4), body);
-            canvas.drawRoundRect(new RectF(cx + r * 0.12f, cy + r * 0.52f, cx + r * 0.32f, cy + r * 0.82f), d(4), d(4), body);
+            canvas.drawRoundRect(new RectF(cx - r * 0.32f, cy + r * 0.52f, cx - r * 0.12f, cy + r * 0.82f), dp(getContext(), 4), dp(getContext(), 4), body);
+            canvas.drawRoundRect(new RectF(cx + r * 0.12f, cy + r * 0.52f, cx + r * 0.32f, cy + r * 0.82f), dp(getContext(), 4), dp(getContext(), 4), body);
 
             // APK badge across torso
             RectF badge = new RectF(cx - r * 0.46f, cy + r * 0.06f, cx + r * 0.46f, cy + r * 0.44f);
             apkBoxPaint.setColor(Color.parseColor("#0F766E"));
-            canvas.drawRoundRect(badge, d(6), d(6), apkBoxPaint);
+            canvas.drawRoundRect(badge, dp(getContext(), 6), dp(getContext(), 6), apkBoxPaint);
             apkTextPaint.setTextSize(r * 0.34f);
             Paint.FontMetrics fm = apkTextPaint.getFontMetrics();
             canvas.drawText("APK", cx, badge.centerY() - (fm.ascent + fm.descent) / 2f, apkTextPaint);
@@ -1421,8 +1419,6 @@ public class TKCore {
             borderPaint.setStyle(Paint.Style.STROKE);
             borderPaint.setStrokeWidth(dp(context, 1.6f));
         }
-
-        private int d(float v) { return dp(getContext(), v); }
 
         @Override
         protected void onAttachedToWindow() {
