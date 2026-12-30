@@ -74,10 +74,6 @@ class DownloadManagerEngine(
     private val pumpMutex = Mutex()
     private val activeJobs = ConcurrentHashMap<Long, Job>()
 
-    /** Set when Android ends the dataSync service; cleared by the next user action or app start. */
-    @Volatile
-    var fgsTimedOut = false
-
     private val _activeCount = MutableStateFlow(0)
     val activeCount: StateFlow<Int> = _activeCount.asStateFlow()
 
@@ -133,7 +129,6 @@ class DownloadManagerEngine(
         priority: Int = 0,
         scheduledDelayMinutes: Long = 0L
     ): Result<Long> = withContext(Dispatchers.IO) {
-        fgsTimedOut = false
         val settings = prefsRepo.settingsFlow.first()
         latestSettings = settings
         if (settings.duplicateCheckEnabled) {
@@ -162,7 +157,7 @@ class DownloadManagerEngine(
         val displayTitle = FormatUtils.cleanDisplayTitle(analyzed.title, cleanName.substringBeforeLast('.'))
         val targetDir = FormatUtils.getAppSubDir(context, category)
         val targetFile = if (settings.autoRenameDuplicates) {
-            resolveDownloadTarget(targetDir, cleanName)
+            FormatUtils.resolveUniqueFile(targetDir, cleanName)
         } else {
             File(targetDir, cleanName)
         }
@@ -208,13 +203,12 @@ class DownloadManagerEngine(
         category: MediaCategory,
         priority: Int = 0
     ): Long = withContext(Dispatchers.IO) {
-        fgsTimedOut = false
         val settings = prefsRepo.settingsFlow.first()
         latestSettings = settings
         val ext = FormatUtils.extensionFromMime(mimeType)
         val cleanName = FormatUtils.sanitizeFileName(fileName, ext)
         val targetDir = FormatUtils.getAppSubDir(context, category)
-        val targetFile = resolveDownloadTarget(targetDir, cleanName)
+        val targetFile = FormatUtils.resolveUniqueFile(targetDir, cleanName)
 
         val entity = DownloadEntity(
             url = url,
@@ -234,20 +228,6 @@ class DownloadManagerEngine(
         startForegroundServiceIfNeeded()
         pumpQueue()
         id
-    }
-
-    /** Also avoids names reserved by queued or partial downloads whose final file does not exist yet. */
-    private suspend fun resolveDownloadTarget(dir: File, name: String): File {
-        val reserved = downloadDao.getExistingActiveOrCompleted().map { it.localPath }.toSet()
-        val base = name.substringBeforeLast('.')
-        val ext = name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
-        var candidate = File(dir, name)
-        var counter = 1
-        while (candidate.exists() || File("${candidate.absolutePath}.part").exists() || candidate.absolutePath in reserved) {
-            candidate = File(dir, "$base ($counter)$ext")
-            counter++
-        }
-        return candidate
     }
 
     private fun scheduleWithWorkManager(downloadId: Long, delayMinutes: Long, wifiOnly: Boolean) {
@@ -285,12 +265,9 @@ class DownloadManagerEngine(
     }
 
     fun resumeDownload(id: Long): Job = scope.launch {
-        fgsTimedOut = false
         val item = downloadDao.getById(id) ?: return@launch
         if (item.status == "PAUSED" || item.status == "FAILED") {
-            downloadDao.update(
-                item.copy(status = "QUEUED", errorMessage = null, retryCount = 0, updatedAt = System.currentTimeMillis())
-            )
+            downloadDao.updateStatus(id, "QUEUED", error = null)
             startForegroundServiceIfNeeded()
             pumpQueue()
         }
@@ -310,13 +287,12 @@ class DownloadManagerEngine(
     }
 
     fun retryDownload(id: Long): Job = scope.launch {
-        fgsTimedOut = false
         val item = downloadDao.getById(id) ?: return@launch
         downloadDao.update(
             item.copy(
                 status = "QUEUED",
                 errorMessage = null,
-                retryCount = 0,
+                retryCount = item.retryCount + 1,
                 updatedAt = System.currentTimeMillis()
             )
         )
@@ -329,10 +305,8 @@ class DownloadManagerEngine(
             val item = downloadDao.getById(id) ?: return@launch
             val oldFile = File(item.localPath)
             val ext = oldFile.extension.ifBlank { FormatUtils.extensionFromMime(item.mimeType) }
-            val parent = oldFile.parentFile ?: FormatUtils.getAppMediaRoot(context)
-            val desired = File(parent, FormatUtils.sanitizeFileName(newFileName, ext))
-            val newFile = if (desired == oldFile) oldFile else resolveDownloadTarget(parent, desired.name)
-            val safeName = newFile.name
+            val safeName = FormatUtils.sanitizeFileName(newFileName, ext)
+            val newFile = File(oldFile.parentFile ?: FormatUtils.getAppMediaRoot(context), safeName)
             if (oldFile.exists()) {
                 oldFile.renameTo(newFile)
             }
@@ -379,10 +353,6 @@ class DownloadManagerEngine(
         }
     }
 
-    fun pauseAll(): Job = scope.launch {
-        activeJobs.keys.toList().forEach { pauseDownload(it).join() }
-    }
-
     fun pumpQueue() {
         scope.launch {
             pumpMutex.withLock {
@@ -393,7 +363,7 @@ class DownloadManagerEngine(
 
                 var firstLaunchedId: Long? = null
                 for (item in queued) {
-                    if (fgsTimedOut || activeJobs.size >= maxConcurrent) break
+                    if (activeJobs.size >= maxConcurrent) break
                     if (activeJobs.containsKey(item.id)) continue
                     if (item.retryCount > 2) {
                         failDownload(item, item.errorMessage ?: "Download stopped after maximum retry attempts.")
