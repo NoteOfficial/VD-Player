@@ -24,6 +24,8 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -52,11 +54,12 @@ import java.net.URL;
 
 public class TKCore {
 
-    // ডিফল্ট JSON লিংক (Manifest hook না দিলে বা খালি রাখলে এটি ব্যবহার হবে)
+    // ডিফল্ট JSON লিংক (Manifest hook না দিলে এটি ব্যবহার হবে)
     private static volatile String defaultUrl = "https://pastebin.com/raw/আপনার_আইডি";
     private static final String DEFAULT_FOOTER = "TK OFFICIAL";
 
     private static WeakReference<Dialog> currentDialogRef = new WeakReference<Dialog>(null);
+    private static WeakReference<Activity> currentActivityRef = new WeakReference<Activity>(null);
     private static volatile boolean fetching = false;
     private static volatile long lastFetchTime = 0L;
 
@@ -80,14 +83,19 @@ public class TKCore {
         if (act == null) return;
         try {
             if (isActivityDead(act)) return;
+
+            // একই অ্যাক্টিভিটিতে আগে থেকেই ডায়ালগ খোলা থাকলে নতুন করে ফেচ করবে না
             Dialog existing = currentDialogRef.get();
-            if (existing != null && existing.isShowing()) return;
+            Activity existingAct = currentActivityRef.get();
+            if (existing != null && existing.isShowing() && existingAct == act) {
+                return;
+            }
 
             final String targetUrl = !TextUtils.isEmpty(jsonUrl) ? jsonUrl.trim() : defaultUrl;
             if (TextUtils.isEmpty(targetUrl)) return;
 
             long now = System.currentTimeMillis();
-            if (fetching || (now - lastFetchTime < 4000L)) return;
+            if (fetching && (now - lastFetchTime < 10000L)) return;
             fetching = true;
             lastFetchTime = now;
 
@@ -98,7 +106,7 @@ public class TKCore {
                     fetching = false;
                     if (cfg == null || !cfg.enabled) return;
 
-                    act.runOnUiThread(new Runnable() {
+                    new Handler(Looper.getMainLooper()).post(new Runnable() {
                         @Override
                         public void run() {
                             if (isActivityDead(act)) return;
@@ -123,14 +131,25 @@ public class TKCore {
         try {
             URL url = new URL(rawUrl);
             conn = (HttpURLConnection) url.openConnection();
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(8000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(10000);
             conn.setUseCaches(false);
             conn.setRequestMethod("GET");
             conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android; TKCore-UpdateDialog)");
             conn.setRequestProperty("Accept", "application/json,text/plain,*/*");
 
             int code = conn.getResponseCode();
+            if (code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == HttpURLConnection.HTTP_SEE_OTHER) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (!TextUtils.isEmpty(loc)) {
+                    return fetchConfig(loc);
+                }
+                return null;
+            }
             if (code < 200 || code >= 300) return null;
 
             InputStream in = conn.getInputStream();
@@ -202,14 +221,14 @@ public class TKCore {
             int padBot = dp(act, 20);
             content.setPadding(padH, padTop, padH, padBot);
 
-            // ফিক্সড সাইজের লোগো (যেকোনো adaptive/round icon সঠিকভাবে center-crop হয়ে গোল ফ্রেমে বসবে)
+            // ফিক্সড সাইজের লোগো
             final AnimatedLogoView logoView = new AnimatedLogoView(act, meta.icon, isDark);
             int logoSize = dp(act, 96);
             LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(logoSize, logoSize);
             logoLp.bottomMargin = dp(act, 4);
             content.addView(logoView, logoLp);
 
-            // সোনালি ব্যাজ (MOD APK / NEW)
+            // সোনালি ব্যাজ
             TextView badgeTv = new TextView(act);
             badgeTv.setText(cfg.latestLabel);
             badgeTv.setTextColor(Color.parseColor("#3E2700"));
@@ -284,7 +303,7 @@ public class TKCore {
             scrollLp.bottomMargin = dp(act, 18);
             content.addView(scrollView, scrollLp);
 
-            // বাটন (ছবির মতো সায়ান -> রয়্যাল ব্লু পিল বাটন)
+            // আপডেট বাটন
             CyanBlueUpdateButton updateBtn = new CyanBlueUpdateButton(act, cfg.buttonText, isDark);
             updateBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -300,7 +319,7 @@ public class TKCore {
             // ফুটার
             TextView footerTv = new TextView(act);
             footerTv.setText(meta.appName + " • " + cfg.footer);
-            footerTv.setTextColor(isDark ? Color.parseColor("#64748B") : Color.parseColor("#64748B"));
+            footerTv.setTextColor(Color.parseColor("#64748B"));
             footerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
             footerTv.setGravity(Gravity.CENTER);
             content.addView(footerTv);
@@ -323,6 +342,7 @@ public class TKCore {
             }
 
             currentDialogRef = new WeakReference<Dialog>(dialog);
+            currentActivityRef = new WeakReference<Activity>(act);
             dialog.show();
 
             root.setScaleX(0.75f);
@@ -435,7 +455,7 @@ public class TKCore {
 
     private static final class UpdateConfig {
         boolean enabled;
-        String theme; // "light" অথবা "dark"
+        String theme;
         String title;
         String message;
         String buttonText;
@@ -474,11 +494,6 @@ public class TKCore {
         }
     }
 
-    /**
-     * ডুয়াল থিম কার্ড:
-     * - light: ছবির মতো টিল-পার্পল হেডার + সাদা গ্লাস কার্ড + ওয়েভ লাইন + সায়ান-সাদা গ্লো
-     * - dark: সফট 3D কালো ব্যাকগ্রাউন্ড (#121826 -> #0B0F19) + চারপাশে ঘূর্ণায়মান মডারেট RGB লাইট
-     */
     private static final class DualThemeCard extends FrameLayout {
         private final boolean isDark;
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -586,7 +601,6 @@ public class TKCore {
             cardRect.set(glowPad, glowPad, w - glowPad, h - glowPad);
             float radius = dp(getContext(), 26);
 
-            // আউটার গ্লো (ডার্কে সফট 3D RGB গ্লো, লাইটে সায়ান-সাদা গ্লো)
             if (isDark) {
                 int[] rgbColors = new int[]{
                         Color.argb((int) (34 * glowPulse), 56, 189, 248),
@@ -621,7 +635,6 @@ public class TKCore {
                 }
             }
 
-            // কার্ড ব্যাকগ্রাউন্ড ক্লিপ
             int saveBg = canvas.save();
             Path clipPath = new Path();
             clipPath.addRoundRect(cardRect, radius, radius, Path.Direction.CW);
@@ -630,7 +643,6 @@ public class TKCore {
             float headerH = Math.min(cardRect.height() * 0.50f, dp(getContext(), 230));
 
             if (isDark) {
-                // সফট 3D কালো ব্যাকগ্রাউন্ড
                 bgPaint.setShader(new LinearGradient(
                         0, cardRect.top, 0, cardRect.bottom,
                         new int[]{Color.parseColor("#182032"), Color.parseColor("#0F1523"), Color.parseColor("#0B0F19")},
@@ -639,7 +651,6 @@ public class TKCore {
                 ));
                 canvas.drawRect(cardRect, bgPaint);
 
-                // উপরের নরম 3D অ্যাম্বিয়েন্ট লাইট
                 headerPaint.setShader(new RadialGradient(
                         cardRect.centerX(), cardRect.top + dp(getContext(), 60),
                         cardRect.width() * 0.72f,
@@ -651,7 +662,6 @@ public class TKCore {
 
                 wavePaint.setColor(Color.argb(95, 148, 163, 255));
             } else {
-                // সাদা গ্লাস কার্ড (ছবির মতো)
                 bgPaint.setShader(new LinearGradient(
                         0, cardRect.top, 0, cardRect.bottom,
                         new int[]{Color.parseColor("#EEF4F8"), Color.parseColor("#F8FAFC"), Color.parseColor("#FFFFFF")},
@@ -683,7 +693,6 @@ public class TKCore {
                 wavePaint.setColor(Color.argb(120, 255, 255, 255));
             }
 
-            // দুই পাশের পালস ওয়েভ লাইন
             float midY = cardRect.top + dp(getContext(), 76);
             Path leftWave = new Path();
             for (int i = 0; i <= 40; i++) {
@@ -705,7 +714,6 @@ public class TKCore {
 
             canvas.restoreToCount(saveBg);
 
-            // বর্ডার (ডার্কে মডারেট ঘূর্ণায়মান RGB লাইট, লাইটে সাদা-সায়ান)
             SweepGradient sweep;
             if (isDark) {
                 sweep = new SweepGradient(
@@ -739,7 +747,6 @@ public class TKCore {
             borderPaint.setShader(sweep);
             canvas.drawRoundRect(cardRect, radius, radius, borderPaint);
 
-            // ভেতরের সফট 3D হাইলাইট বর্ডার
             if (isDark) {
                 depthPaint.setColor(Color.argb(38, 255, 255, 255));
                 RectF inner = new RectF(cardRect);
@@ -749,10 +756,6 @@ public class TKCore {
         }
     }
 
-    /**
-     * ফিক্সড সাইজের লোগো ভিউ:
-     * যেকোনো আকারের অ্যাপ আইকনকে Bitmap এ center-crop করে গোল সোনালি রিং এর ভেতরে নিখুঁতভাবে বসায়।
-     */
     private static final class AnimatedLogoView extends View {
         private final Bitmap iconBmp;
         private final boolean isDark;
@@ -851,7 +854,6 @@ public class TKCore {
             ));
             canvas.drawCircle(cx, cy + dropOffset, r * 1.48f, glowPaint);
 
-            // সোনালি বৃত্তাকার রিং
             ringPaint.setColor(Color.argb((int) (245 * alphaVal), 255, 213, 79));
             canvas.drawCircle(cx, cy + dropOffset, r + dp(getContext(), 3.2f), ringPaint);
 

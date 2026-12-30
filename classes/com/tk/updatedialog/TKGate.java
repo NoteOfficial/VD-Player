@@ -10,6 +10,7 @@ import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.TextUtils;
 
 /**
  * Manifest hook: কোনো smali এডিট ছাড়াই AndroidManifest.xml এ বসিয়ে
@@ -23,11 +24,11 @@ public class TKGate extends ContentProvider {
     public boolean onCreate() {
         try {
             Context ctx = getContext();
-            if (ctx == null) return false;
+            if (ctx == null) return true;
 
             String srcUrl = readMetaUrl(ctx);
-            if (srcUrl != null && srcUrl.trim().length() > 0) {
-                TKCore.setDefaultUrl(srcUrl.trim());
+            if (!TextUtils.isEmpty(srcUrl)) {
+                TKCore.setDefaultUrl(srcUrl);
             }
 
             Context appCtx = ctx.getApplicationContext();
@@ -35,9 +36,10 @@ public class TKGate extends ContentProvider {
                 registered = true;
                 ((Application) appCtx).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
                     @Override
-                    public void onActivityResumed(Activity activity) {
+                    public void onActivityResumed(final Activity activity) {
+                        if (activity == null) return;
                         String url = TKCore.getDefaultUrl();
-                        if (url != null && url.trim().length() > 0) {
+                        if (!TextUtils.isEmpty(url)) {
                             TKCore.show(activity, url);
                         }
                     }
@@ -59,14 +61,20 @@ public class TKGate extends ContentProvider {
         try {
             PackageManager pm = ctx.getPackageManager();
             String pkg = ctx.getPackageName();
-            ProviderInfo[] providers = pm.getPackageInfo(pkg, PackageManager.GET_PROVIDERS | PackageManager.GET_META_DATA).providers;
+            String myName = TKGate.class.getName();
+
+            // Android সব ভার্সনে নিরাপদভাবে meta-data পড়া (GET_PROVIDERS + GET_META_DATA)
+            ProviderInfo[] providers = pm.getPackageInfo(
+                    pkg, PackageManager.GET_PROVIDERS | PackageManager.GET_META_DATA).providers;
             if (providers != null) {
-                String myName = TKGate.class.getName();
                 for (int i = 0; i < providers.length; i++) {
                     ProviderInfo pi = providers[i];
                     if (pi != null && myName.equals(pi.name) && pi.metaData != null) {
                         String v = pi.metaData.getString("tk_src");
-                        if (v != null && v.trim().length() > 0) return v.trim();
+                        if (!TextUtils.isEmpty(v)) return v.trim();
+                        // ব্যাকআপ কি-নেম সাপোর্ট
+                        String v2 = pi.metaData.getString("mrtk_src");
+                        if (!TextUtils.isEmpty(v2)) return v2.trim();
                     }
                 }
             }
