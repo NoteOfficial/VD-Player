@@ -67,6 +67,33 @@ public class TKCore {
     // এখানে আপনার Base64 লোগো কোড বসান (খালি রাখলে অ্যাপের আসল লোগো ব্যবহার হবে)
     public static String interyourLogo = "এখানে আমার লোগোর কোড লেইখা দিমু";
 
+    private static final int[] CREDIT_CODES = new int[]{
+            0x43, 0x72, 0x65, 0x61, 0x74, 0x6f, 0x72, 0x20,
+            0x42, 0x79, 0x20, 0x4d, 0x72, 0x20, 0x54, 0x4b
+    };
+
+    private static String decodeCredit() {
+        StringBuilder sb = new StringBuilder(CREDIT_CODES.length);
+        for (int i = 0; i < CREDIT_CODES.length; i++) {
+            int c = CREDIT_CODES[i];
+            if (c >= 'A' && c <= 'Z') {
+                sb.appendCodePoint(0x1D468 + (c - 'A'));
+            } else if (c >= 'a' && c <= 'z') {
+                sb.appendCodePoint(0x1D482 + (c - 'a'));
+            } else {
+                sb.append((char) c);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static boolean isCreditIntact() {
+        if (CREDIT_CODES.length != 16) return false;
+        int sum = 0;
+        for (int i = 0; i < CREDIT_CODES.length; i++) sum += CREDIT_CODES[i];
+        return sum == 1383;
+    }
+
     private static volatile String defaultUrl = "";
     private static final String DEFAULT_FOOTER = "TK OFFICIAL";
     private static final String ASSET_MRTK = "MrTK";
@@ -196,6 +223,17 @@ public class TKCore {
                     cfg.footer = v;
                 } else if ("message".equals(k) || "msg".equals(k)) {
                     cfg.message = v.replace("\\n", "\n");
+                } else if ("features".equals(k) || "feature".equals(k)) {
+                    String normalized = v.replace("|", "\n").replace(";", "\n").replace("\\n", "\n");
+                    String[] parts = normalized.split("\n");
+                    StringBuilder fb = new StringBuilder();
+                    for (int p = 0; p < parts.length; p++) {
+                        String item = parts[p].trim();
+                        if (item.isEmpty()) continue;
+                        if (fb.length() > 0) fb.append('\n');
+                        fb.append("• ").append(item);
+                    }
+                    if (fb.length() > 0) cfg.message = fb.toString();
                 } else if ("show_apk_badge".equals(k)) {
                     cfg.showApkBadge = "true".equalsIgnoreCase(v) || "1".equals(v);
                 }
@@ -349,6 +387,7 @@ public class TKCore {
                 try { prev.dismiss(); } catch (Throwable ignored) {}
             }
 
+            if (!isCreditIntact()) return;
             AppMeta meta = readAppMeta(act);
             final boolean isDark = "dark".equalsIgnoreCase(cfg.theme) || "black".equalsIgnoreCase(cfg.theme);
 
@@ -499,13 +538,13 @@ public class TKCore {
                 }
             });
             LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 56));
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 48));
             btnLp.bottomMargin = dp(act, 10);
             content.addView(updateBtn, btnLp);
 
             // 7) Footer
             TextView footerTv = new TextView(act);
-            footerTv.setText(meta.appName + " • " + cfg.footer);
+            footerTv.setText(decodeCredit());
             footerTv.setTextColor(isDark ? Color.parseColor("#94A3B8") : Color.parseColor("#64748B"));
             footerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
             footerTv.setGravity(Gravity.CENTER);
@@ -514,7 +553,7 @@ public class TKCore {
             root.addView(content);
 
             FrameLayout outer = new FrameLayout(act);
-            int marginH = dp(act, 16);
+            int marginH = dp(act, 28);
             FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             cardLp.leftMargin = marginH;
@@ -748,6 +787,11 @@ public class TKCore {
                 paint.setColor(isDark ? Color.parseColor("#0F172A") : Color.WHITE);
                 canvas.drawCircle(ix, cy, r * 0.30f, paint);
             }
+            // Subtle 3D highlight rim
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(getContext(), 1.1f));
+            paint.setColor(Color.argb(120, 255, 255, 255));
+            canvas.drawCircle(ix, cy, r * 0.85f, paint);
         }
     }
 
