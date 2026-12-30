@@ -1,5 +1,6 @@
 {
   "enabled": true,
+  "theme": "dark",
   "title": "New Update Available",
   "message": "• All Premium Features Unlocked\n• Safe, Secure & Anti-Ban\n• Ad-Free & Fast Performance\n• New Pro Tools Added",
   "button_text": "UPDATE NOW",

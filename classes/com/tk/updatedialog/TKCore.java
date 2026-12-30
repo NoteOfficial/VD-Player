@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -49,26 +50,52 @@ import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-public class UpdateDialog {
+public class TKCore {
 
-    // রিমোট JSON কন্ট্রোল লিংক (Pastebin raw / GitHub raw / Firebase)
-    static final String CONTROL_URL = "https://pastebin.com/raw/আপনার_আইডি";
+    // ডিফল্ট JSON লিংক (Manifest hook না দিলে বা খালি রাখলে এটি ব্যবহার হবে)
+    private static volatile String defaultUrl = "https://pastebin.com/raw/আপনার_আইডি";
+    private static final String DEFAULT_FOOTER = "TK OFFICIAL";
 
-    // ডিফল্ট ব্র্যান্ড / ফুটার
-    static final String DEFAULT_FOOTER = "TK OFFICIAL";
-
-    // ডাবল ডায়ালগ আটকাতে বর্তমান রেফারেন্স
     private static WeakReference<Dialog> currentDialogRef = new WeakReference<Dialog>(null);
+    private static volatile boolean fetching = false;
+    private static volatile long lastFetchTime = 0L;
 
+    public static void setDefaultUrl(String url) {
+        if (!TextUtils.isEmpty(url)) {
+            defaultUrl = url.trim();
+        }
+    }
+
+    public static String getDefaultUrl() {
+        return defaultUrl;
+    }
+
+    // পুরনো হুক সাপোর্ট: show(Activity)
     public static void show(final Activity act) {
+        show(act, defaultUrl);
+    }
+
+    // নতুন Smali ও Manifest হুক: show(Activity, String jsonUrl)
+    public static void show(final Activity act, final String jsonUrl) {
         if (act == null) return;
         try {
             if (isActivityDead(act)) return;
+            Dialog existing = currentDialogRef.get();
+            if (existing != null && existing.isShowing()) return;
+
+            final String targetUrl = !TextUtils.isEmpty(jsonUrl) ? jsonUrl.trim() : defaultUrl;
+            if (TextUtils.isEmpty(targetUrl)) return;
+
+            long now = System.currentTimeMillis();
+            if (fetching || (now - lastFetchTime < 4000L)) return;
+            fetching = true;
+            lastFetchTime = now;
 
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    final UpdateConfig cfg = fetchConfig(CONTROL_URL);
+                    final UpdateConfig cfg = fetchConfig(targetUrl);
+                    fetching = false;
                     if (cfg == null || !cfg.enabled) return;
 
                     act.runOnUiThread(new Runnable() {
@@ -79,9 +106,9 @@ public class UpdateDialog {
                         }
                     });
                 }
-            }, "TkUpdateFetcher").start();
+            }, "TKCoreFetcher").start();
         } catch (Throwable ignored) {
-            // মূল অ্যাপ যেন কখনো ক্র্যাশ না করে
+            fetching = false;
         }
     }
 
@@ -94,14 +121,13 @@ public class UpdateDialog {
     private static UpdateConfig fetchConfig(String rawUrl) {
         HttpURLConnection conn = null;
         try {
-            if (TextUtils.isEmpty(rawUrl)) return null;
             URL url = new URL(rawUrl);
             conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(8000);
             conn.setUseCaches(false);
             conn.setRequestMethod("GET");
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android; TK-UpdateDialog)");
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android; TKCore-UpdateDialog)");
             conn.setRequestProperty("Accept", "application/json,text/plain,*/*");
 
             int code = conn.getResponseCode();
@@ -148,6 +174,7 @@ public class UpdateDialog {
             }
 
             AppMeta meta = readAppMeta(act);
+            final boolean isDark = "dark".equalsIgnoreCase(cfg.theme) || "black".equalsIgnoreCase(cfg.theme);
 
             final Dialog dialog = new Dialog(act);
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -158,11 +185,10 @@ public class UpdateDialog {
             if (window != null) {
                 window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
                 window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(0.60f);
+                window.setDimAmount(isDark ? 0.72f : 0.58f);
             }
 
-            // সাদা-গ্লাস কার্ড (উপরে টিল-পার্পল হেডার, নিচে সাদা ব্যাকগ্রাউন্ড)
-            final WhiteGlassCard root = new WhiteGlassCard(act);
+            final DualThemeCard root = new DualThemeCard(act, isDark);
             root.setLayoutParams(new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -172,18 +198,18 @@ public class UpdateDialog {
             content.setOrientation(LinearLayout.VERTICAL);
             content.setGravity(Gravity.CENTER_HORIZONTAL);
             int padH = dp(act, 22);
-            int padTop = dp(act, 26);
+            int padTop = dp(act, 24);
             int padBot = dp(act, 20);
             content.setPadding(padH, padTop, padH, padBot);
 
-            // উপরের গোল অ্যাপ লোগো (৫.২ সেকেন্ডের বাউন্স/দোল/ফেইড লুপ + সোনালি রিং)
-            final AnimatedLogoView logoView = new AnimatedLogoView(act, meta.icon);
+            // ফিক্সড সাইজের লোগো (যেকোনো adaptive/round icon সঠিকভাবে center-crop হয়ে গোল ফ্রেমে বসবে)
+            final AnimatedLogoView logoView = new AnimatedLogoView(act, meta.icon, isDark);
             int logoSize = dp(act, 96);
             LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(logoSize, logoSize);
             logoLp.bottomMargin = dp(act, 4);
             content.addView(logoView, logoLp);
 
-            // MOD APK / NEW সোনালি ব্যাজ
+            // সোনালি ব্যাজ (MOD APK / NEW)
             TextView badgeTv = new TextView(act);
             badgeTv.setText(cfg.latestLabel);
             badgeTv.setTextColor(Color.parseColor("#3E2700"));
@@ -193,7 +219,7 @@ public class UpdateDialog {
             badgeTv.setBackground(makeGradientPill(
                     Color.parseColor("#FFE082"),
                     Color.parseColor("#FFCA28"),
-                    Color.parseColor("#FFFFFF"),
+                    isDark ? Color.parseColor("#55FFFFFF") : Color.parseColor("#FFFFFF"),
                     dp(act, 999),
                     dp(act, 1.2f)
             ));
@@ -202,43 +228,37 @@ public class UpdateDialog {
             badgeLp.bottomMargin = dp(act, 14);
             content.addView(badgeTv, badgeLp);
 
-            // শিরোনাম (সাদা/হালকা ছায়াসহ বড় অক্ষর)
+            // শিরোনাম
             TextView titleTv = new TextView(act);
             titleTv.setText(cfg.title);
             titleTv.setTextColor(Color.WHITE);
             titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f);
             titleTv.setTypeface(Typeface.DEFAULT_BOLD);
             titleTv.setGravity(Gravity.CENTER);
-            titleTv.setShadowLayer(dp(act, 4), 0, dp(act, 1.5f), Color.parseColor("#55304055"));
+            titleTv.setShadowLayer(
+                    dp(act, 4), 0, dp(act, 1.5f),
+                    isDark ? Color.parseColor("#AA000000") : Color.parseColor("#55304055")
+            );
             LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             titleLp.bottomMargin = dp(act, 4);
             content.addView(titleTv, titleLp);
 
-            // ভার্সন টেক্সট (v6.2.0 / CURRENT v1.0)
-            LinearLayout pillsRow = new LinearLayout(act);
-            pillsRow.setOrientation(LinearLayout.HORIZONTAL);
-            pillsRow.setGravity(Gravity.CENTER);
-
+            // ভার্সন টেক্সট
             TextView verTv = new TextView(act);
-            String verText;
-            if (!TextUtils.isEmpty(cfg.latestVersion)) {
-                verText = "v" + cfg.latestVersion;
-            } else {
-                verText = cfg.currentLabel + " v" + meta.versionName;
-            }
+            String verText = !TextUtils.isEmpty(cfg.latestVersion)
+                    ? ("v" + cfg.latestVersion)
+                    : (cfg.currentLabel + " v" + meta.versionName);
             verTv.setText(verText);
-            verTv.setTextColor(Color.parseColor("#1E293B"));
+            verTv.setTextColor(isDark ? Color.parseColor("#A5B4FC") : Color.parseColor("#1E293B"));
             verTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             verTv.setTypeface(Typeface.DEFAULT_BOLD);
-            pillsRow.addView(verTv);
-
-            LinearLayout.LayoutParams pillsLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            pillsLp.bottomMargin = dp(act, 14);
-            content.addView(pillsRow, pillsLp);
+            verLp.bottomMargin = dp(act, 14);
+            content.addView(verTv, verLp);
 
-            // স্ক্রলযোগ্য মেসেজ বক্স (গাঢ় লেখা, সাদা ব্যাকগ্রাউন্ডে পরিষ্কার)
+            // স্ক্রলযোগ্য মেসেজ বক্স
             ScrollView scrollView = new ScrollView(act) {
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
@@ -252,7 +272,7 @@ public class UpdateDialog {
 
             TextView msgTv = new TextView(act);
             msgTv.setText(cfg.message);
-            msgTv.setTextColor(Color.parseColor("#1E293B"));
+            msgTv.setTextColor(isDark ? Color.parseColor("#E2E8F0") : Color.parseColor("#1E293B"));
             msgTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
             msgTv.setLineSpacing(dp(act, 6), 1.15f);
             msgTv.setGravity(Gravity.LEFT);
@@ -264,8 +284,8 @@ public class UpdateDialog {
             scrollLp.bottomMargin = dp(act, 18);
             content.addView(scrollView, scrollLp);
 
-            // ছবির মতো সায়ান -> নীল গ্রেডিয়েন্ট পিল বাটন + সাদা চকচকে ফিতা + ডাউনলোড আইকন
-            CyanBlueUpdateButton updateBtn = new CyanBlueUpdateButton(act, cfg.buttonText);
+            // বাটন (ছবির মতো সায়ান -> রয়্যাল ব্লু পিল বাটন)
+            CyanBlueUpdateButton updateBtn = new CyanBlueUpdateButton(act, cfg.buttonText, isDark);
             updateBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -280,7 +300,7 @@ public class UpdateDialog {
             // ফুটার
             TextView footerTv = new TextView(act);
             footerTv.setText(meta.appName + " • " + cfg.footer);
-            footerTv.setTextColor(Color.parseColor("#64748B"));
+            footerTv.setTextColor(isDark ? Color.parseColor("#64748B") : Color.parseColor("#64748B"));
             footerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
             footerTv.setGravity(Gravity.CENTER);
             content.addView(footerTv);
@@ -350,20 +370,9 @@ public class UpdateDialog {
                 canvas.drawRoundRect(rect, radius, radius, stroke);
             }
 
-            @Override
-            public void setAlpha(int alpha) {
-                fill.setAlpha(alpha);
-            }
-
-            @Override
-            public void setColorFilter(android.graphics.ColorFilter colorFilter) {
-                fill.setColorFilter(colorFilter);
-            }
-
-            @Override
-            public int getOpacity() {
-                return android.graphics.PixelFormat.TRANSLUCENT;
-            }
+            @Override public void setAlpha(int alpha) { fill.setAlpha(alpha); }
+            @Override public void setColorFilter(android.graphics.ColorFilter cf) { fill.setColorFilter(cf); }
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
         };
     }
 
@@ -389,6 +398,30 @@ public class UpdateDialog {
         return meta;
     }
 
+    private static Bitmap drawableToSquareBitmap(Drawable d, int size) {
+        if (d == null || size <= 0) return null;
+        try {
+            Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            int iw = d.getIntrinsicWidth();
+            int ih = d.getIntrinsicHeight();
+            if (iw <= 0 || ih <= 0) {
+                d.setBounds(0, 0, size, size);
+            } else {
+                float scale = Math.max((float) size / iw, (float) size / ih);
+                int sw = Math.round(iw * scale);
+                int sh = Math.round(ih * scale);
+                int left = (size - sw) / 2;
+                int top = (size - sh) / 2;
+                d.setBounds(left, top, left + sw, top + sh);
+            }
+            d.draw(c);
+            return bmp;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private static int dp(Context ctx, float value) {
         return Math.round(TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, value, ctx.getResources().getDisplayMetrics()));
@@ -402,6 +435,7 @@ public class UpdateDialog {
 
     private static final class UpdateConfig {
         boolean enabled;
+        String theme; // "light" অথবা "dark"
         String title;
         String message;
         String buttonText;
@@ -420,13 +454,14 @@ public class UpdateDialog {
                 c.enabled = "true".equalsIgnoreCase(String.valueOf(rawEnabled).trim());
             }
 
+            c.theme = optString(obj, "theme", "light");
             c.title = optString(obj, "title", "New Update Available");
             c.message = optString(obj, "message", "A new version is ready.\nPlease update to continue.");
             c.buttonText = optString(obj, "button_text", "UPDATE NOW");
             c.updateUrl = optString(obj, "update_url", "");
             c.latestVersion = optString(obj, "latest_version", "");
             c.currentLabel = optString(obj, "current_label", "CURRENT");
-            c.latestLabel = optString(obj, "latest_label", "NEW");
+            c.latestLabel = optString(obj, "latest_label", "MOD APK");
             c.footer = optString(obj, "footer", DEFAULT_FOOTER);
             return c;
         }
@@ -440,33 +475,38 @@ public class UpdateDialog {
     }
 
     /**
-     * সাদা গ্লাস কার্ড ডিজাইন (ছবির মতো):
-     * - উপরে টিল (#56BEB8) -> পার্পল (#8D7FD1) গ্রেডিয়েন্ট হেডার
-     * - মাঝখান থেকে নিচে পুরোপুরি মসৃণ সাদা (#F8FAFC -> #FFFFFF)
-     * - হালকা সায়ান-সাদা আউটার গ্লো ও ঘূর্ণায়মান সাদা বর্ডার
+     * ডুয়াল থিম কার্ড:
+     * - light: ছবির মতো টিল-পার্পল হেডার + সাদা গ্লাস কার্ড + ওয়েভ লাইন + সায়ান-সাদা গ্লো
+     * - dark: সফট 3D কালো ব্যাকগ্রাউন্ড (#121826 -> #0B0F19) + চারপাশে ঘূর্ণায়মান মডারেট RGB লাইট
      */
-    private static final class WhiteGlassCard extends FrameLayout {
+    private static final class DualThemeCard extends FrameLayout {
+        private final boolean isDark;
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint headerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint wavePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint depthPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF cardRect = new RectF();
 
         private float sweepAngle = 0f;
-        private float glowPulse = 0.7f;
+        private float glowPulse = 0.72f;
         private float wavePhase = 0f;
 
         private ValueAnimator sweepAnim;
         private ValueAnimator glowAnim;
         private ValueAnimator waveAnim;
 
-        WhiteGlassCard(Context context) {
+        DualThemeCard(Context context, boolean isDark) {
             super(context);
+            this.isDark = isDark;
             setWillNotDraw(false);
             borderPaint.setStyle(Paint.Style.STROKE);
-            borderPaint.setStrokeWidth(dp(context, 1.8f));
+            borderPaint.setStrokeWidth(dp(context, isDark ? 2.6f : 1.8f));
             glowPaint.setStyle(Paint.Style.STROKE);
+            depthPaint.setStyle(Paint.Style.STROKE);
+            depthPaint.setStrokeWidth(dp(context, 1.2f));
 
             wavePaint.setStyle(Paint.Style.STROKE);
             wavePaint.setStrokeWidth(dp(context, 2f));
@@ -490,7 +530,7 @@ public class UpdateDialog {
             stopAnimations();
 
             sweepAnim = ValueAnimator.ofFloat(0f, 360f);
-            sweepAnim.setDuration(4800L);
+            sweepAnim.setDuration(isDark ? 3600L : 4800L);
             sweepAnim.setRepeatCount(ValueAnimator.INFINITE);
             sweepAnim.setInterpolator(new LinearInterpolator());
             sweepAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
@@ -503,7 +543,7 @@ public class UpdateDialog {
             sweepAnim.start();
 
             glowAnim = ValueAnimator.ofFloat(0.45f, 1.0f);
-            glowAnim.setDuration(2600L);
+            glowAnim.setDuration(2500L);
             glowAnim.setRepeatMode(ValueAnimator.REVERSE);
             glowAnim.setRepeatCount(ValueAnimator.INFINITE);
             glowAnim.setInterpolator(new AccelerateDecelerateInterpolator());
@@ -542,23 +582,43 @@ public class UpdateDialog {
             float h = getHeight();
             if (w <= 0 || h <= 0) return;
 
-            float glowPad = dp(getContext(), 9);
+            float glowPad = dp(getContext(), 11);
             cardRect.set(glowPad, glowPad, w - glowPad, h - glowPad);
             float radius = dp(getContext(), 26);
 
-            // হালকা সায়ান-সাদা আউটার গ্লো (BlurMaskFilter ছাড়া)
-            for (int i = 3; i >= 1; i--) {
-                float expand = i * dp(getContext(), 2.2f);
-                int alpha = (int) (32f * glowPulse / i);
-                glowPaint.setColor(Color.argb(alpha, 125, 225, 255));
-                glowPaint.setStrokeWidth(expand * 1.3f);
-                RectF gr = new RectF(
-                        cardRect.left - expand * 0.45f,
-                        cardRect.top - expand * 0.45f,
-                        cardRect.right + expand * 0.45f,
-                        cardRect.bottom + expand * 0.45f
-                );
-                canvas.drawRoundRect(gr, radius + expand * 0.35f, radius + expand * 0.35f, glowPaint);
+            // আউটার গ্লো (ডার্কে সফট 3D RGB গ্লো, লাইটে সায়ান-সাদা গ্লো)
+            if (isDark) {
+                int[] rgbColors = new int[]{
+                        Color.argb((int) (34 * glowPulse), 56, 189, 248),
+                        Color.argb((int) (26 * glowPulse), 168, 85, 247),
+                        Color.argb((int) (20 * glowPulse), 244, 114, 182)
+                };
+                for (int i = 3; i >= 1; i--) {
+                    float expand = i * dp(getContext(), 2.6f);
+                    glowPaint.setColor(rgbColors[i - 1]);
+                    glowPaint.setStrokeWidth(expand * 1.4f);
+                    RectF gr = new RectF(
+                            cardRect.left - expand * 0.45f,
+                            cardRect.top - expand * 0.45f,
+                            cardRect.right + expand * 0.45f,
+                            cardRect.bottom + expand * 0.45f
+                    );
+                    canvas.drawRoundRect(gr, radius + expand * 0.35f, radius + expand * 0.35f, glowPaint);
+                }
+            } else {
+                for (int i = 3; i >= 1; i--) {
+                    float expand = i * dp(getContext(), 2.2f);
+                    int alpha = (int) (30f * glowPulse / i);
+                    glowPaint.setColor(Color.argb(alpha, 125, 225, 255));
+                    glowPaint.setStrokeWidth(expand * 1.3f);
+                    RectF gr = new RectF(
+                            cardRect.left - expand * 0.45f,
+                            cardRect.top - expand * 0.45f,
+                            cardRect.right + expand * 0.45f,
+                            cardRect.bottom + expand * 0.45f
+                    );
+                    canvas.drawRoundRect(gr, radius + expand * 0.35f, radius + expand * 0.35f, glowPaint);
+                }
             }
 
             // কার্ড ব্যাকগ্রাউন্ড ক্লিপ
@@ -567,46 +627,68 @@ public class UpdateDialog {
             clipPath.addRoundRect(cardRect, radius, radius, Path.Direction.CW);
             canvas.clipPath(clipPath);
 
-            // নিচের মূল সাদা ব্যাকগ্রাউন্ড
-            bgPaint.setShader(new LinearGradient(
-                    0, cardRect.top, 0, cardRect.bottom,
-                    new int[]{Color.parseColor("#EEF4F8"), Color.parseColor("#F8FAFC"), Color.parseColor("#FFFFFF")},
-                    new float[]{0f, 0.48f, 1f},
-                    Shader.TileMode.CLAMP
-            ));
-            canvas.drawRect(cardRect, bgPaint);
-
-            // উপরের টিল -> পার্পল রঙিন হেডার অংশ (নিচের দিকে স্মুথ ফেইড হয়ে সাদায় মিশে গেছে)
             float headerH = Math.min(cardRect.height() * 0.50f, dp(getContext(), 230));
-            headerPaint.setShader(new LinearGradient(
-                    cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH * 0.7f,
-                    new int[]{
-                            Color.parseColor("#61C7BE"),
-                            Color.parseColor("#8FA9D9"),
-                            Color.parseColor("#A58FD8")
-                    },
-                    new float[]{0f, 0.52f, 1f},
-                    Shader.TileMode.CLAMP
-            ));
-            canvas.drawRect(cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH, headerPaint);
 
-            // হেডার থেকে সাদায় মসৃণ ফেইড ওভারলে
-            Paint fadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            fadePaint.setShader(new LinearGradient(
-                    0, cardRect.top + headerH * 0.35f, 0, cardRect.top + headerH,
-                    new int[]{Color.TRANSPARENT, Color.parseColor("#CCFFFFFF"), Color.parseColor("#F8FAFC")},
-                    new float[]{0f, 0.65f, 1f},
-                    Shader.TileMode.CLAMP
-            ));
-            canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.35f, cardRect.right, cardRect.top + headerH + 2, fadePaint);
+            if (isDark) {
+                // সফট 3D কালো ব্যাকগ্রাউন্ড
+                bgPaint.setShader(new LinearGradient(
+                        0, cardRect.top, 0, cardRect.bottom,
+                        new int[]{Color.parseColor("#182032"), Color.parseColor("#0F1523"), Color.parseColor("#0B0F19")},
+                        new float[]{0f, 0.50f, 1f},
+                        Shader.TileMode.CLAMP
+                ));
+                canvas.drawRect(cardRect, bgPaint);
 
-            // হেডারের দুই পাশে হালকা পালস/ওয়েভ লাইন (ছবির মতো)
-            wavePaint.setColor(Color.argb(120, 255, 255, 255));
-            float midY = cardRect.top + dp(getContext(), 78);
+                // উপরের নরম 3D অ্যাম্বিয়েন্ট লাইট
+                headerPaint.setShader(new RadialGradient(
+                        cardRect.centerX(), cardRect.top + dp(getContext(), 60),
+                        cardRect.width() * 0.72f,
+                        new int[]{Color.parseColor("#4438BDF8"), Color.parseColor("#22A855F7"), Color.TRANSPARENT},
+                        new float[]{0f, 0.55f, 1f},
+                        Shader.TileMode.CLAMP
+                ));
+                canvas.drawRect(cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH + 20, headerPaint);
+
+                wavePaint.setColor(Color.argb(95, 148, 163, 255));
+            } else {
+                // সাদা গ্লাস কার্ড (ছবির মতো)
+                bgPaint.setShader(new LinearGradient(
+                        0, cardRect.top, 0, cardRect.bottom,
+                        new int[]{Color.parseColor("#EEF4F8"), Color.parseColor("#F8FAFC"), Color.parseColor("#FFFFFF")},
+                        new float[]{0f, 0.48f, 1f},
+                        Shader.TileMode.CLAMP
+                ));
+                canvas.drawRect(cardRect, bgPaint);
+
+                headerPaint.setShader(new LinearGradient(
+                        cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH * 0.7f,
+                        new int[]{
+                                Color.parseColor("#61C7BE"),
+                                Color.parseColor("#8FA9D9"),
+                                Color.parseColor("#A58FD8")
+                        },
+                        new float[]{0f, 0.52f, 1f},
+                        Shader.TileMode.CLAMP
+                ));
+                canvas.drawRect(cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH, headerPaint);
+
+                fadePaint.setShader(new LinearGradient(
+                        0, cardRect.top + headerH * 0.35f, 0, cardRect.top + headerH,
+                        new int[]{Color.TRANSPARENT, Color.parseColor("#CCFFFFFF"), Color.parseColor("#F8FAFC")},
+                        new float[]{0f, 0.65f, 1f},
+                        Shader.TileMode.CLAMP
+                ));
+                canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.35f, cardRect.right, cardRect.top + headerH + 2, fadePaint);
+
+                wavePaint.setColor(Color.argb(120, 255, 255, 255));
+            }
+
+            // দুই পাশের পালস ওয়েভ লাইন
+            float midY = cardRect.top + dp(getContext(), 76);
             Path leftWave = new Path();
             for (int i = 0; i <= 40; i++) {
-                float px = cardRect.left + (cardRect.width() * 0.28f) * (i / 40f);
-                float py = midY + (float) Math.sin(i * 0.45f + wavePhase) * dp(getContext(), 8);
+                float px = cardRect.left + (cardRect.width() * 0.27f) * (i / 40f);
+                float py = midY + (float) Math.sin(i * 0.45f + wavePhase) * dp(getContext(), 7);
                 if (i == 0) leftWave.moveTo(px, py);
                 else leftWave.lineTo(px, py);
             }
@@ -614,8 +696,8 @@ public class UpdateDialog {
 
             Path rightWave = new Path();
             for (int i = 0; i <= 40; i++) {
-                float px = cardRect.right - (cardRect.width() * 0.28f) * (i / 40f);
-                float py = midY + (float) Math.cos(i * 0.45f + wavePhase) * dp(getContext(), 8);
+                float px = cardRect.right - (cardRect.width() * 0.27f) * (i / 40f);
+                float py = midY + (float) Math.cos(i * 0.45f + wavePhase) * dp(getContext(), 7);
                 if (i == 0) rightWave.moveTo(px, py);
                 else rightWave.lineTo(px, py);
             }
@@ -623,34 +705,60 @@ public class UpdateDialog {
 
             canvas.restoreToCount(saveBg);
 
-            // ঘূর্ণায়মান সাদা-সায়ান বর্ডার
-            SweepGradient sweep = new SweepGradient(
-                    cardRect.centerX(), cardRect.centerY(),
-                    new int[]{
-                            Color.parseColor("#FFFFFF"),
-                            Color.parseColor("#99FFFFFF"),
-                            Color.parseColor("#7DD3FC"),
-                            Color.parseColor("#99FFFFFF"),
-                            Color.parseColor("#FFFFFF")
-                    },
-                    new float[]{0f, 0.25f, 0.5f, 0.75f, 1f}
-            );
+            // বর্ডার (ডার্কে মডারেট ঘূর্ণায়মান RGB লাইট, লাইটে সাদা-সায়ান)
+            SweepGradient sweep;
+            if (isDark) {
+                sweep = new SweepGradient(
+                        cardRect.centerX(), cardRect.centerY(),
+                        new int[]{
+                                Color.parseColor("#38BDF8"),
+                                Color.parseColor("#818CF8"),
+                                Color.parseColor("#C084FC"),
+                                Color.parseColor("#F472B6"),
+                                Color.parseColor("#34D399"),
+                                Color.parseColor("#38BDF8")
+                        },
+                        new float[]{0f, 0.2f, 0.4f, 0.6f, 0.8f, 1f}
+                );
+            } else {
+                sweep = new SweepGradient(
+                        cardRect.centerX(), cardRect.centerY(),
+                        new int[]{
+                                Color.parseColor("#FFFFFF"),
+                                Color.parseColor("#99FFFFFF"),
+                                Color.parseColor("#7DD3FC"),
+                                Color.parseColor("#99FFFFFF"),
+                                Color.parseColor("#FFFFFF")
+                        },
+                        new float[]{0f, 0.25f, 0.5f, 0.75f, 1f}
+                );
+            }
             Matrix m = new Matrix();
             m.postRotate(sweepAngle, cardRect.centerX(), cardRect.centerY());
             sweep.setLocalMatrix(m);
             borderPaint.setShader(sweep);
             canvas.drawRoundRect(cardRect, radius, radius, borderPaint);
+
+            // ভেতরের সফট 3D হাইলাইট বর্ডার
+            if (isDark) {
+                depthPaint.setColor(Color.argb(38, 255, 255, 255));
+                RectF inner = new RectF(cardRect);
+                inner.inset(dp(getContext(), 2), dp(getContext(), 2));
+                canvas.drawRoundRect(inner, radius - dp(getContext(), 2), radius - dp(getContext(), 2), depthPaint);
+            }
         }
     }
 
     /**
-     * অ্যাপের লোগো + সোনালি রিং + ৫.২ সেকেন্ডের বাউন্স/দোল/ফেইড লুপ
+     * ফিক্সড সাইজের লোগো ভিউ:
+     * যেকোনো আকারের অ্যাপ আইকনকে Bitmap এ center-crop করে গোল সোনালি রিং এর ভেতরে নিখুঁতভাবে বসায়।
      */
     private static final class AnimatedLogoView extends View {
-        private final Drawable icon;
+        private final Bitmap iconBmp;
+        private final boolean isDark;
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint clipPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final RectF iconRect = new RectF();
 
         private ValueAnimator loopAnim;
@@ -658,9 +766,10 @@ public class UpdateDialog {
         private float swayAngle = 0f;
         private float alphaVal = 1f;
 
-        AnimatedLogoView(Context context, Drawable icon) {
+        AnimatedLogoView(Context context, Drawable icon, boolean isDark) {
             super(context);
-            this.icon = icon;
+            this.isDark = isDark;
+            this.iconBmp = drawableToSquareBitmap(icon, dp(context, 78));
             setWillNotDraw(false);
             ringPaint.setStyle(Paint.Style.STROKE);
             ringPaint.setStrokeWidth(dp(context, 3f));
@@ -680,7 +789,7 @@ public class UpdateDialog {
 
         private void startLoop() {
             stopLoop();
-            final float dropDist = dp(getContext(), 28);
+            final float dropDist = dp(getContext(), 24);
             final BounceInterpolator bounce = new BounceInterpolator();
 
             loopAnim = ValueAnimator.ofFloat(0f, 1f);
@@ -699,7 +808,7 @@ public class UpdateDialog {
                     } else if (t < 0.68f) {
                         float p = (t - 0.28f) / 0.40f;
                         dropOffset = 0f;
-                        swayAngle = (float) Math.sin(p * Math.PI * 4) * 6f;
+                        swayAngle = (float) Math.sin(p * Math.PI * 4) * 5.5f;
                         alphaVal = 1f;
                     } else if (t < 0.86f) {
                         float p = (t - 0.68f) / 0.18f;
@@ -729,20 +838,22 @@ public class UpdateDialog {
 
             float cx = w / 2f;
             float cy = h / 2f;
-            float r = Math.min(w, h) * 0.38f;
+            float r = Math.min(w, h) * 0.36f;
 
-            // পেছনে নরম সাদা-সোনালি গ্লো
-            int glowAlpha = (int) (130 * alphaVal);
+            int glowAlpha = (int) ((isDark ? 105 : 130) * alphaVal);
             glowPaint.setShader(new RadialGradient(
-                    cx, cy + dropOffset, r * 1.45f,
-                    new int[]{Color.argb(glowAlpha, 255, 238, 173), Color.argb(0, 255, 238, 173)},
+                    cx, cy + dropOffset, r * 1.48f,
+                    new int[]{
+                            isDark ? Color.argb(glowAlpha, 129, 140, 248) : Color.argb(glowAlpha, 255, 238, 173),
+                            Color.argb(0, 255, 238, 173)
+                    },
                     null, Shader.TileMode.CLAMP
             ));
-            canvas.drawCircle(cx, cy + dropOffset, r * 1.45f, glowPaint);
+            canvas.drawCircle(cx, cy + dropOffset, r * 1.48f, glowPaint);
 
             // সোনালি বৃত্তাকার রিং
-            ringPaint.setColor(Color.argb((int) (240 * alphaVal), 255, 213, 79));
-            canvas.drawCircle(cx, cy + dropOffset, r + dp(getContext(), 3.5f), ringPaint);
+            ringPaint.setColor(Color.argb((int) (245 * alphaVal), 255, 213, 79));
+            canvas.drawCircle(cx, cy + dropOffset, r + dp(getContext(), 3.2f), ringPaint);
 
             int save = canvas.save();
             canvas.translate(cx, cy + dropOffset);
@@ -753,24 +864,21 @@ public class UpdateDialog {
             path.addOval(iconRect, Path.Direction.CW);
             canvas.clipPath(path);
 
-            if (icon != null) {
-                icon.setBounds((int) iconRect.left, (int) iconRect.top, (int) iconRect.right, (int) iconRect.bottom);
-                icon.setAlpha((int) (255 * alphaVal));
-                icon.draw(canvas);
+            if (iconBmp != null) {
+                bmpPaint.setAlpha((int) (255 * alphaVal));
+                canvas.drawBitmap(iconBmp, null, iconRect, bmpPaint);
             } else {
-                clipPaint.setColor(Color.argb((int) (255 * alphaVal), 34, 211, 238));
-                canvas.drawOval(iconRect, clipPaint);
+                bmpPaint.setColor(Color.argb((int) (255 * alphaVal), 34, 211, 238));
+                canvas.drawOval(iconRect, bmpPaint);
             }
 
             canvas.restoreToCount(save);
         }
     }
 
-    /**
-     * ছবির মতো সায়ান -> নীল পিল বাটন + সাদা চকচকে ফিতা + ডাউনলোড আইকন
-     */
     private static final class CyanBlueUpdateButton extends View {
         private final String label;
+        private final boolean isDark;
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -783,9 +891,10 @@ public class UpdateDialog {
         private ValueAnimator sheenAnim;
         private ValueAnimator borderAnim;
 
-        CyanBlueUpdateButton(Context context, String label) {
+        CyanBlueUpdateButton(Context context, String label, boolean isDark) {
             super(context);
             this.label = label;
+            this.isDark = isDark;
             setClickable(true);
             setFocusable(true);
 
@@ -872,16 +981,14 @@ public class UpdateDialog {
             clip.addRoundRect(rect, r, r, Path.Direction.CW);
             canvas.clipPath(clip);
 
-            // সায়ান (#26D0CE) -> রয়্যাল ব্লু (#4F6CF7) গ্রেডিয়েন্ট
             bgPaint.setShader(new LinearGradient(
                     0, 0, w, 0,
-                    Color.parseColor("#26D0CE"),
-                    Color.parseColor("#4F6CF7"),
+                    isDark ? Color.parseColor("#0EA5E9") : Color.parseColor("#26D0CE"),
+                    isDark ? Color.parseColor("#6366F1") : Color.parseColor("#4F6CF7"),
                     Shader.TileMode.CLAMP
             ));
             canvas.drawRect(rect, bgPaint);
 
-            // সাদা চকচকে আলোর ফিতা
             float bandW = w * 0.28f;
             float startX = w * sheenPos;
             sheenPaint.setShader(new LinearGradient(
@@ -891,7 +998,6 @@ public class UpdateDialog {
             ));
             canvas.drawRect(rect, sheenPaint);
 
-            // হালকা সাদা ঘূর্ণায়মান বর্ডার
             SweepGradient sweep = new SweepGradient(
                     w / 2f, h / 2f,
                     new int[]{Color.parseColor("#CCFFFFFF"), Color.parseColor("#22FFFFFF"),
@@ -904,7 +1010,6 @@ public class UpdateDialog {
             borderPaint.setShader(sweep);
             canvas.drawRoundRect(rect, r, r, borderPaint);
 
-            // টেক্সট + ডানে ডাউনলোড আইকন (ছবির মতো)
             float textW = textPaint.measureText(label);
             float iconSize = dp(getContext(), 17);
             float gap = dp(getContext(), 10);
