@@ -12,10 +12,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 
-/**
- * Manifest hook: কোনো smali এডিট ছাড়াই AndroidManifest.xml এ বসিয়ে
- * স্বয়ংক্রিয়ভাবে TKCore চালু করার জন্য ContentProvider।
- */
 public class TKGate extends ContentProvider {
 
     private static volatile boolean registered = false;
@@ -63,7 +59,6 @@ public class TKGate extends ContentProvider {
             String pkg = ctx.getPackageName();
             String myName = TKGate.class.getName();
 
-            // Android সব ভার্সনে নিরাপদভাবে meta-data পড়া (GET_PROVIDERS + GET_META_DATA)
             ProviderInfo[] providers = pm.getPackageInfo(
                     pkg, PackageManager.GET_PROVIDERS | PackageManager.GET_META_DATA).providers;
             if (providers != null) {
@@ -72,7 +67,6 @@ public class TKGate extends ContentProvider {
                     if (pi != null && myName.equals(pi.name) && pi.metaData != null) {
                         String v = pi.metaData.getString("tk_src");
                         if (!TextUtils.isEmpty(v)) return v.trim();
-                        // ব্যাকআপ কি-নেম সাপোর্ট
                         String v2 = pi.metaData.getString("mrtk_src");
                         if (!TextUtils.isEmpty(v2)) return v2.trim();
                     }

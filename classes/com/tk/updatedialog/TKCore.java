@@ -54,7 +54,6 @@ import java.net.URL;
 
 public class TKCore {
 
-    // ডিফল্ট JSON লিংক (Manifest hook না দিলে এটি ব্যবহার হবে)
     private static volatile String defaultUrl = "https://pastebin.com/raw/আপনার_আইডি";
     private static final String DEFAULT_FOOTER = "TK OFFICIAL";
 
@@ -73,18 +72,15 @@ public class TKCore {
         return defaultUrl;
     }
 
-    // পুরনো হুক সাপোর্ট: show(Activity)
     public static void show(final Activity act) {
         show(act, defaultUrl);
     }
 
-    // নতুন Smali ও Manifest হুক: show(Activity, String jsonUrl)
     public static void show(final Activity act, final String jsonUrl) {
         if (act == null) return;
         try {
             if (isActivityDead(act)) return;
 
-            // একই অ্যাক্টিভিটিতে আগে থেকেই ডায়ালগ খোলা থাকলে নতুন করে ফেচ করবে না
             Dialog existing = currentDialogRef.get();
             Activity existingAct = currentActivityRef.get();
             if (existing != null && existing.isShowing() && existingAct == act) {
@@ -204,7 +200,7 @@ public class TKCore {
             if (window != null) {
                 window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
                 window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(isDark ? 0.72f : 0.58f);
+                window.setDimAmount(isDark ? 0.72f : 0.56f);
             }
 
             final DualThemeCard root = new DualThemeCard(act, isDark);
@@ -217,71 +213,69 @@ public class TKCore {
             content.setOrientation(LinearLayout.VERTICAL);
             content.setGravity(Gravity.CENTER_HORIZONTAL);
             int padH = dp(act, 22);
-            int padTop = dp(act, 24);
+            int padTop = dp(act, 22);
             int padBot = dp(act, 20);
             content.setPadding(padH, padTop, padH, padBot);
 
-            // ফিক্সড সাইজের লোগো
+            // লোগো + ৩D পড/স্টেজ (ছবির মতো)
             final AnimatedLogoView logoView = new AnimatedLogoView(act, meta.icon, isDark);
-            int logoSize = dp(act, 96);
+            int logoSize = dp(act, 108);
             LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(logoSize, logoSize);
-            logoLp.bottomMargin = dp(act, 4);
+            logoLp.bottomMargin = dp(act, 0);
             content.addView(logoView, logoLp);
 
-            // সোনালি ব্যাজ
+            // সোনালি MOD APK / NEW ব্যাজ (৩D রিবন/পিল)
             TextView badgeTv = new TextView(act);
             badgeTv.setText(cfg.latestLabel);
             badgeTv.setTextColor(Color.parseColor("#3E2700"));
-            badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
             badgeTv.setTypeface(Typeface.DEFAULT_BOLD);
-            badgeTv.setPadding(dp(act, 14), dp(act, 3), dp(act, 14), dp(act, 3));
+            badgeTv.setPadding(dp(act, 16), dp(act, 4), dp(act, 16), dp(act, 4));
             badgeTv.setBackground(makeGradientPill(
-                    Color.parseColor("#FFE082"),
-                    Color.parseColor("#FFCA28"),
-                    isDark ? Color.parseColor("#55FFFFFF") : Color.parseColor("#FFFFFF"),
-                    dp(act, 999),
-                    dp(act, 1.2f)
+                    Color.parseColor("#FDE68A"),
+                    Color.parseColor("#F59E0B"),
+                    Color.parseColor("#FFFBEB"),
+                    dp(act, 10),
+                    dp(act, 1.4f)
             ));
             LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            badgeLp.bottomMargin = dp(act, 14);
+            badgeLp.topMargin = -dp(act, 4);
+            badgeLp.bottomMargin = dp(act, 10);
             content.addView(badgeTv, badgeLp);
 
-            // শিরোনাম
+            // শিরোনাম — ছবির মতো বড়, বোল্ড, স্পষ্ট সাদা (উভয় থিমেই হেডারের ডার্ক/গ্লাস স্কেলের ওপর)
             TextView titleTv = new TextView(act);
             titleTv.setText(cfg.title);
             titleTv.setTextColor(Color.WHITE);
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f);
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 23f);
             titleTv.setTypeface(Typeface.DEFAULT_BOLD);
             titleTv.setGravity(Gravity.CENTER);
-            titleTv.setShadowLayer(
-                    dp(act, 4), 0, dp(act, 1.5f),
-                    isDark ? Color.parseColor("#AA000000") : Color.parseColor("#55304055")
-            );
+            titleTv.setShadowLayer(dp(act, 6), 0, dp(act, 2), Color.parseColor("#880F172A"));
             LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            titleLp.bottomMargin = dp(act, 4);
+            titleLp.bottomMargin = dp(act, 2);
             content.addView(titleTv, titleLp);
 
-            // ভার্সন টেক্সট
+            // ভার্সন টেক্সট (ছবির মতো v6.2.0)
             TextView verTv = new TextView(act);
             String verText = !TextUtils.isEmpty(cfg.latestVersion)
                     ? ("v" + cfg.latestVersion)
                     : (cfg.currentLabel + " v" + meta.versionName);
             verTv.setText(verText);
-            verTv.setTextColor(isDark ? Color.parseColor("#A5B4FC") : Color.parseColor("#1E293B"));
-            verTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            verTv.setTextColor(isDark ? Color.parseColor("#CBD5E1") : Color.parseColor("#1E293B"));
+            verTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
             verTv.setTypeface(Typeface.DEFAULT_BOLD);
             LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             verLp.bottomMargin = dp(act, 14);
             content.addView(verTv, verLp);
 
-            // স্ক্রলযোগ্য মেসেজ বক্স
+            // স্ক্রলযোগ্য মেসেজ বক্স (ছবির মতো বুলেট ও কালারড আইকন)
             ScrollView scrollView = new ScrollView(act) {
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    int maxH = dp(getContext(), 150);
+                    int maxH = dp(getContext(), 155);
                     int cappedSpec = MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST);
                     super.onMeasure(widthMeasureSpec, cappedSpec);
                 }
@@ -289,21 +283,51 @@ public class TKCore {
             scrollView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             scrollView.setVerticalScrollBarEnabled(false);
 
-            TextView msgTv = new TextView(act);
-            msgTv.setText(cfg.message);
-            msgTv.setTextColor(isDark ? Color.parseColor("#E2E8F0") : Color.parseColor("#1E293B"));
-            msgTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            msgTv.setLineSpacing(dp(act, 6), 1.15f);
-            msgTv.setGravity(Gravity.LEFT);
-            msgTv.setPadding(dp(act, 8), dp(act, 2), dp(act, 8), dp(act, 4));
-            scrollView.addView(msgTv);
+            LinearLayout msgList = new LinearLayout(act);
+            msgList.setOrientation(LinearLayout.VERTICAL);
+            msgList.setPadding(dp(act, 8), dp(act, 2), dp(act, 8), dp(act, 4));
+
+            String[] lines = (cfg.message != null ? cfg.message : "").split("\n");
+            int[] accentColors = new int[]{
+                    Color.parseColor("#F59E0B"), // Star gold
+                    Color.parseColor("#0EA5E9"), // Shield blue
+                    Color.parseColor("#EAB308"), // Bolt yellow
+                    Color.parseColor("#10B981")  // Gear emerald
+            };
+            for (int i = 0; i < lines.length; i++) {
+                String raw = lines[i].trim();
+                if (TextUtils.isEmpty(raw)) continue;
+                String clean = raw.replaceFirst("^[•\\-*]+\\s*", "");
+
+                LinearLayout row = new LinearLayout(act);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+
+                BulletIconView bullet = new BulletIconView(act, i % 4, accentColors[i % accentColors.length], isDark);
+                LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(dp(act, 28), dp(act, 22));
+                bLp.rightMargin = dp(act, 6);
+                row.addView(bullet, bLp);
+
+                TextView lineTv = new TextView(act);
+                lineTv.setText(clean);
+                lineTv.setTextColor(isDark ? Color.parseColor("#E2E8F0") : Color.parseColor("#0F172A"));
+                lineTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                lineTv.setTypeface(Typeface.DEFAULT_BOLD);
+                row.addView(lineTv);
+
+                LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (i < lines.length - 1) rLp.bottomMargin = dp(act, 10);
+                msgList.addView(row, rLp);
+            }
+            scrollView.addView(msgList);
 
             LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             scrollLp.bottomMargin = dp(act, 18);
             content.addView(scrollView, scrollLp);
 
-            // আপডেট বাটন
+            // আপডেট বাটন (ছবির মতো সায়ান -> রয়্যাল ব্লু + ৩D গ্লো + ডাউনলোড আইকন)
             CyanBlueUpdateButton updateBtn = new CyanBlueUpdateButton(act, cfg.buttonText, isDark);
             updateBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -312,14 +336,14 @@ public class TKCore {
                 }
             });
             LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 52));
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 54));
             btnLp.bottomMargin = dp(act, 10);
             content.addView(updateBtn, btnLp);
 
             // ফুটার
             TextView footerTv = new TextView(act);
             footerTv.setText(meta.appName + " • " + cfg.footer);
-            footerTv.setTextColor(Color.parseColor("#64748B"));
+            footerTv.setTextColor(isDark ? Color.parseColor("#94A3B8") : Color.parseColor("#64748B"));
             footerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
             footerTv.setGravity(Gravity.CENTER);
             content.addView(footerTv);
@@ -345,8 +369,8 @@ public class TKCore {
             currentActivityRef = new WeakReference<Activity>(act);
             dialog.show();
 
-            root.setScaleX(0.75f);
-            root.setScaleY(0.75f);
+            root.setScaleX(0.76f);
+            root.setScaleY(0.76f);
             root.setAlpha(0f);
             root.animate()
                     .scaleX(1f)
@@ -494,10 +518,88 @@ public class TKCore {
         }
     }
 
+    /**
+     * ছবির মতো বুলেট + আইকন (Star, Shield, Bolt, Gear)
+     */
+    private static final class BulletIconView extends View {
+        private final int type;
+        private final int color;
+        private final boolean isDark;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        BulletIconView(Context context, int type, int color, boolean isDark) {
+            super(context);
+            this.type = type;
+            this.color = color;
+            this.isDark = isDark;
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float h = getHeight();
+            float cy = h / 2f;
+
+            // ছোট ডট
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(isDark ? Color.parseColor("#94A3B8") : Color.parseColor("#475569"));
+            canvas.drawCircle(dp(getContext(), 4), cy, dp(getContext(), 2.2f), paint);
+
+            float ix = dp(getContext(), 17);
+            float r = dp(getContext(), 6.5f);
+            paint.setColor(color);
+
+            if (type == 0) {
+                // Star
+                Path p = new Path();
+                for (int i = 0; i < 10; i++) {
+                    double rad = (i % 2 == 0) ? r : r * 0.45f;
+                    double ang = -Math.PI / 2 + i * Math.PI / 5;
+                    float x = ix + (float) (Math.cos(ang) * rad);
+                    float y = cy + (float) (Math.sin(ang) * rad);
+                    if (i == 0) p.moveTo(x, y);
+                    else p.lineTo(x, y);
+                }
+                p.close();
+                canvas.drawPath(p, paint);
+            } else if (type == 1) {
+                // Shield
+                Path p = new Path();
+                p.moveTo(ix, cy - r);
+                p.lineTo(ix + r * 0.9f, cy - r * 0.4f);
+                p.lineTo(ix + r * 0.65f, cy + r * 0.65f);
+                p.lineTo(ix, cy + r * 1.05f);
+                p.lineTo(ix - r * 0.65f, cy + r * 0.65f);
+                p.lineTo(ix - r * 0.9f, cy - r * 0.4f);
+                p.close();
+                canvas.drawPath(p, paint);
+            } else if (type == 2) {
+                // Bolt
+                Path p = new Path();
+                p.moveTo(ix + r * 0.25f, cy - r);
+                p.lineTo(ix - r * 0.65f, cy + r * 0.08f);
+                p.lineTo(ix, cy + r * 0.08f);
+                p.lineTo(ix - r * 0.25f, cy + r);
+                p.lineTo(ix + r * 0.65f, cy - r * 0.08f);
+                p.lineTo(ix, cy - r * 0.08f);
+                p.close();
+                canvas.drawPath(p, paint);
+            } else {
+                // Gear
+                canvas.drawCircle(ix, cy, r * 0.72f, paint);
+                paint.setColor(isDark ? Color.parseColor("#0F1523") : Color.WHITE);
+                canvas.drawCircle(ix, cy, r * 0.30f, paint);
+            }
+        }
+    }
+
+    /**
+     * ডুয়াল থিম কার্ড (Light ও Dark — উভয় থিমেই ছবির মতো হেডার, ওয়েভ, গ্লাস/3D ডেপথ)
+     */
     private static final class DualThemeCard extends FrameLayout {
         private final boolean isDark;
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint headerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint scrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint wavePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -518,13 +620,13 @@ public class TKCore {
             this.isDark = isDark;
             setWillNotDraw(false);
             borderPaint.setStyle(Paint.Style.STROKE);
-            borderPaint.setStrokeWidth(dp(context, isDark ? 2.6f : 1.8f));
+            borderPaint.setStrokeWidth(dp(context, isDark ? 2.6f : 2.0f));
             glowPaint.setStyle(Paint.Style.STROKE);
             depthPaint.setStyle(Paint.Style.STROKE);
             depthPaint.setStrokeWidth(dp(context, 1.2f));
 
             wavePaint.setStyle(Paint.Style.STROKE);
-            wavePaint.setStrokeWidth(dp(context, 2f));
+            wavePaint.setStrokeWidth(dp(context, 2.2f));
             wavePaint.setStrokeCap(Paint.Cap.ROUND);
             wavePaint.setStrokeJoin(Paint.Join.ROUND);
         }
@@ -599,13 +701,14 @@ public class TKCore {
 
             float glowPad = dp(getContext(), 11);
             cardRect.set(glowPad, glowPad, w - glowPad, h - glowPad);
-            float radius = dp(getContext(), 26);
+            float radius = dp(getContext(), 28);
 
+            // আউটার গ্লো (ডার্কে সফট 3D RGB, লাইটে সায়ান-সাদা)
             if (isDark) {
                 int[] rgbColors = new int[]{
-                        Color.argb((int) (34 * glowPulse), 56, 189, 248),
-                        Color.argb((int) (26 * glowPulse), 168, 85, 247),
-                        Color.argb((int) (20 * glowPulse), 244, 114, 182)
+                        Color.argb((int) (36 * glowPulse), 56, 189, 248),
+                        Color.argb((int) (28 * glowPulse), 168, 85, 247),
+                        Color.argb((int) (22 * glowPulse), 244, 114, 182)
                 };
                 for (int i = 3; i >= 1; i--) {
                     float expand = i * dp(getContext(), 2.6f);
@@ -622,7 +725,7 @@ public class TKCore {
             } else {
                 for (int i = 3; i >= 1; i--) {
                     float expand = i * dp(getContext(), 2.2f);
-                    int alpha = (int) (30f * glowPulse / i);
+                    int alpha = (int) (32f * glowPulse / i);
                     glowPaint.setColor(Color.argb(alpha, 125, 225, 255));
                     glowPaint.setStrokeWidth(expand * 1.3f);
                     RectF gr = new RectF(
@@ -640,7 +743,7 @@ public class TKCore {
             clipPath.addRoundRect(cardRect, radius, radius, Path.Direction.CW);
             canvas.clipPath(clipPath);
 
-            float headerH = Math.min(cardRect.height() * 0.50f, dp(getContext(), 230));
+            float headerH = Math.min(cardRect.height() * 0.47f, dp(getContext(), 215));
 
             if (isDark) {
                 bgPaint.setShader(new LinearGradient(
@@ -651,53 +754,69 @@ public class TKCore {
                 ));
                 canvas.drawRect(cardRect, bgPaint);
 
-                headerPaint.setShader(new RadialGradient(
-                        cardRect.centerX(), cardRect.top + dp(getContext(), 60),
-                        cardRect.width() * 0.72f,
-                        new int[]{Color.parseColor("#4438BDF8"), Color.parseColor("#22A855F7"), Color.TRANSPARENT},
+                headerPaint.setShader(new LinearGradient(
+                        cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH,
+                        new int[]{Color.parseColor("#0F766E"), Color.parseColor("#312E81"), Color.parseColor("#4C1D95")},
                         new float[]{0f, 0.55f, 1f},
                         Shader.TileMode.CLAMP
                 ));
-                canvas.drawRect(cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH + 20, headerPaint);
+                canvas.drawRect(cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH, headerPaint);
 
-                wavePaint.setColor(Color.argb(95, 148, 163, 255));
+                fadePaint.setShader(new LinearGradient(
+                        0, cardRect.top + headerH * 0.55f, 0, cardRect.top + headerH,
+                        new int[]{Color.TRANSPARENT, Color.parseColor("#0F1523")},
+                        Shader.TileMode.CLAMP
+                ));
+                canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.55f, cardRect.right, cardRect.top + headerH + 2, fadePaint);
+
+                wavePaint.setColor(Color.argb(125, 165, 243, 252));
             } else {
+                // ছবির মতো টিল-পার্পল হেডার থেকে সাদা নিচের অংশ
                 bgPaint.setShader(new LinearGradient(
                         0, cardRect.top, 0, cardRect.bottom,
-                        new int[]{Color.parseColor("#EEF4F8"), Color.parseColor("#F8FAFC"), Color.parseColor("#FFFFFF")},
-                        new float[]{0f, 0.48f, 1f},
+                        new int[]{Color.parseColor("#E6F2F6"), Color.parseColor("#F5F8FC"), Color.parseColor("#FFFFFF")},
+                        new float[]{0f, 0.52f, 1f},
                         Shader.TileMode.CLAMP
                 ));
                 canvas.drawRect(cardRect, bgPaint);
 
                 headerPaint.setShader(new LinearGradient(
-                        cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH * 0.7f,
+                        cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH * 0.85f,
                         new int[]{
-                                Color.parseColor("#61C7BE"),
-                                Color.parseColor("#8FA9D9"),
-                                Color.parseColor("#A58FD8")
+                                Color.parseColor("#5CC4BA"),
+                                Color.parseColor("#8CA6DB"),
+                                Color.parseColor("#A48BD9")
                         },
                         new float[]{0f, 0.52f, 1f},
                         Shader.TileMode.CLAMP
                 ));
                 canvas.drawRect(cardRect.left, cardRect.top, cardRect.right, cardRect.top + headerH, headerPaint);
 
+                // শিরোনামের পেছনে হালকা ডার্ক-গ্লাস স্কেলের মতো শ্যাডো যাতে সাদা লেখা স্পষ্ট থাকে
+                scrimPaint.setShader(new RadialGradient(
+                        cardRect.centerX(), cardRect.top + headerH * 0.82f, cardRect.width() * 0.55f,
+                        new int[]{Color.argb(72, 15, 23, 42), Color.TRANSPARENT},
+                        Shader.TileMode.CLAMP
+                ));
+                canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.55f, cardRect.right, cardRect.top + headerH + 14, scrimPaint);
+
                 fadePaint.setShader(new LinearGradient(
-                        0, cardRect.top + headerH * 0.35f, 0, cardRect.top + headerH,
-                        new int[]{Color.TRANSPARENT, Color.parseColor("#CCFFFFFF"), Color.parseColor("#F8FAFC")},
+                        0, cardRect.top + headerH * 0.72f, 0, cardRect.top + headerH,
+                        new int[]{Color.TRANSPARENT, Color.parseColor("#E6FFFFFF"), Color.parseColor("#FFFFFF")},
                         new float[]{0f, 0.65f, 1f},
                         Shader.TileMode.CLAMP
                 ));
-                canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.35f, cardRect.right, cardRect.top + headerH + 2, fadePaint);
+                canvas.drawRect(cardRect.left, cardRect.top + headerH * 0.72f, cardRect.right, cardRect.top + headerH + 2, fadePaint);
 
-                wavePaint.setColor(Color.argb(120, 255, 255, 255));
+                wavePaint.setColor(Color.argb(145, 255, 255, 255));
             }
 
-            float midY = cardRect.top + dp(getContext(), 76);
+            // দুই পাশের ওয়েভ লাইন (ছবির মতো)
+            float midY = cardRect.top + dp(getContext(), 74);
             Path leftWave = new Path();
             for (int i = 0; i <= 40; i++) {
-                float px = cardRect.left + (cardRect.width() * 0.27f) * (i / 40f);
-                float py = midY + (float) Math.sin(i * 0.45f + wavePhase) * dp(getContext(), 7);
+                float px = cardRect.left + (cardRect.width() * 0.25f) * (i / 40f);
+                float py = midY + (float) Math.sin(i * 0.45f + wavePhase) * dp(getContext(), 8);
                 if (i == 0) leftWave.moveTo(px, py);
                 else leftWave.lineTo(px, py);
             }
@@ -705,8 +824,8 @@ public class TKCore {
 
             Path rightWave = new Path();
             for (int i = 0; i <= 40; i++) {
-                float px = cardRect.right - (cardRect.width() * 0.27f) * (i / 40f);
-                float py = midY + (float) Math.cos(i * 0.45f + wavePhase) * dp(getContext(), 7);
+                float px = cardRect.right - (cardRect.width() * 0.25f) * (i / 40f);
+                float py = midY + (float) Math.cos(i * 0.45f + wavePhase) * dp(getContext(), 8);
                 if (i == 0) rightWave.moveTo(px, py);
                 else rightWave.lineTo(px, py);
             }
@@ -714,6 +833,7 @@ public class TKCore {
 
             canvas.restoreToCount(saveBg);
 
+            // বর্ডার
             SweepGradient sweep;
             if (isDark) {
                 sweep = new SweepGradient(
@@ -756,10 +876,14 @@ public class TKCore {
         }
     }
 
+    /**
+     * লোগো + ৩D পড/স্টেজ + সোনালি রিং + ৫.২ সেকেন্ডের বাউন্স/দোল/ফেইড লুপ
+     */
     private static final class AnimatedLogoView extends View {
         private final Bitmap iconBmp;
         private final boolean isDark;
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint podPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final RectF iconRect = new RectF();
@@ -772,10 +896,10 @@ public class TKCore {
         AnimatedLogoView(Context context, Drawable icon, boolean isDark) {
             super(context);
             this.isDark = isDark;
-            this.iconBmp = drawableToSquareBitmap(icon, dp(context, 78));
+            this.iconBmp = drawableToSquareBitmap(icon, dp(context, 84));
             setWillNotDraw(false);
             ringPaint.setStyle(Paint.Style.STROKE);
-            ringPaint.setStrokeWidth(dp(context, 3f));
+            ringPaint.setStrokeWidth(dp(context, 3.2f));
         }
 
         @Override
@@ -792,7 +916,7 @@ public class TKCore {
 
         private void startLoop() {
             stopLoop();
-            final float dropDist = dp(getContext(), 24);
+            final float dropDist = dp(getContext(), 20);
             final BounceInterpolator bounce = new BounceInterpolator();
 
             loopAnim = ValueAnimator.ofFloat(0f, 1f);
@@ -840,21 +964,35 @@ public class TKCore {
             if (w <= 0 || h <= 0) return;
 
             float cx = w / 2f;
-            float cy = h / 2f;
-            float r = Math.min(w, h) * 0.36f;
+            float cy = h / 2f - dp(getContext(), 4);
+            float r = Math.min(w, h) * 0.34f;
 
-            int glowAlpha = (int) ((isDark ? 105 : 130) * alphaVal);
+            // ৩D পড / স্টেজ (ছবির মতো)
+            RectF podRect = new RectF(
+                    cx - r * 1.35f, cy + r * 0.62f,
+                    cx + r * 1.35f, cy + r * 1.25f
+            );
+            podPaint.setShader(new LinearGradient(
+                    podRect.left, podRect.top, podRect.right, podRect.bottom,
+                    new int[]{Color.parseColor("#FDE68A"), Color.parseColor("#D97706"), Color.parseColor("#92400E")},
+                    Shader.TileMode.CLAMP
+            ));
+            canvas.drawOval(podRect, podPaint);
+
+            // গ্লো
+            int glowAlpha = (int) ((isDark ? 115 : 140) * alphaVal);
             glowPaint.setShader(new RadialGradient(
-                    cx, cy + dropOffset, r * 1.48f,
+                    cx, cy + dropOffset, r * 1.55f,
                     new int[]{
-                            isDark ? Color.argb(glowAlpha, 129, 140, 248) : Color.argb(glowAlpha, 255, 238, 173),
-                            Color.argb(0, 255, 238, 173)
+                            isDark ? Color.argb(glowAlpha, 129, 140, 248) : Color.argb(glowAlpha, 254, 240, 138),
+                            Color.argb(0, 254, 240, 138)
                     },
                     null, Shader.TileMode.CLAMP
             ));
-            canvas.drawCircle(cx, cy + dropOffset, r * 1.48f, glowPaint);
+            canvas.drawCircle(cx, cy + dropOffset, r * 1.55f, glowPaint);
 
-            ringPaint.setColor(Color.argb((int) (245 * alphaVal), 255, 213, 79));
+            // সোনালি রিং
+            ringPaint.setColor(Color.argb((int) (245 * alphaVal), 251, 191, 36));
             canvas.drawCircle(cx, cy + dropOffset, r + dp(getContext(), 3.2f), ringPaint);
 
             int save = canvas.save();
@@ -901,13 +1039,13 @@ public class TKCore {
             setFocusable(true);
 
             textPaint.setColor(Color.WHITE);
-            textPaint.setTextSize(dp(context, 15.5f));
+            textPaint.setTextSize(dp(context, 16f));
             textPaint.setTypeface(Typeface.DEFAULT_BOLD);
             textPaint.setTextAlign(Paint.Align.LEFT);
 
             iconPaint.setColor(Color.WHITE);
             iconPaint.setStyle(Paint.Style.STROKE);
-            iconPaint.setStrokeWidth(dp(context, 2.2f));
+            iconPaint.setStrokeWidth(dp(context, 2.3f));
             iconPaint.setStrokeCap(Paint.Cap.ROUND);
             iconPaint.setStrokeJoin(Paint.Join.ROUND);
 
@@ -985,8 +1123,8 @@ public class TKCore {
 
             bgPaint.setShader(new LinearGradient(
                     0, 0, w, 0,
-                    isDark ? Color.parseColor("#0EA5E9") : Color.parseColor("#26D0CE"),
-                    isDark ? Color.parseColor("#6366F1") : Color.parseColor("#4F6CF7"),
+                    isDark ? Color.parseColor("#06B6D4") : Color.parseColor("#22D3EE"),
+                    isDark ? Color.parseColor("#4F46E5") : Color.parseColor("#4F6CF7"),
                     Shader.TileMode.CLAMP
             ));
             canvas.drawRect(rect, bgPaint);
