@@ -1,0 +1,12 @@
+<!-- হুক ১: AndroidManifest.xml এর <application> ট্যাগের ভেতরে বসান (smali এডিট লাগবে না) -->
+<provider
+    android:name="com.mrtk.core.TKGate"
+    android:authorities="আপনার.প্যাকেজ.mrtkgate"
+    android:exported="false">
+    <meta-data
+        android:name="mrtk_src"
+        android:value="https://raw.githubusercontent.com/আপনি/রিপো/main/config.json" />
+</provider>
+
+<!-- <application> ট্যাগের বাইরে (উপরে) এটা না থাকলে যোগ করুন: -->
+<uses-permission android:name="android.permission.INTERNET"/>
