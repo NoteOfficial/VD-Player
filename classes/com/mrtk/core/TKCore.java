@@ -81,7 +81,7 @@ public final class TKCore {
 
     // লোগো ফাইলের নাম আর ব্যাজের লেখা (JSON থেকে বদলে যায়)
     public static String LOGO_FILE = "MrtkLogo.png";
-    public static String BADGE_TEXT = "MOD APK";
+    public static String BADGE_TEXT = "TKxFreeApk";
     // রঙ: হিরো শুরু/মাঝ/শেষ, বাটন শুরু/মাঝ/শেষ (JSON থেকে বদলে যায়)
     static final int[] TH = {0xFF6FD6CF, 0xFFA7B6E2, 0xFF9A82D6, 0xFF21DCCB, 0xFF3BA6F2, 0xFF4D6BF1};
 
@@ -102,6 +102,20 @@ public final class TKCore {
 
     private TKCore() { }
 
+    // JSON চাবির হ্যাশ (আসল চাবি dex এ রাখা হয়নি)
+    private static final int[] KH = {195,234,54,17,106,56,174,43,89,123,16,235,115,248,126,7,153,134,114,226,198,91,135,246,36,154,105,135,176,102,174,216};
+
+    static boolean keyOk(String k) {
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(("mrtk|" + k).getBytes("UTF-8"));
+            int diff = h.length ^ KH.length;
+            for (int i = 0; i < KH.length && i < h.length; i++) diff |= (h[i] & 255) ^ (KH[i] ^ ((i * 37 + 91) & 255));
+            return diff == 0;
+        } catch (Throwable t) { return false; }
+    }
+
+    static boolean sDark;
+
     static float S(double x) { return (float) Math.sin(x); }
     static float C(double x) { return (float) Math.cos(x); }
 
@@ -120,7 +134,8 @@ public final class TKCore {
 
     // ========================== JSON কনফিগ ==========================
     static final class Cfg {
-        boolean enabled = true, force, showAlways, cache = true;
+        boolean enabled = true, force, showAlways, cache = true, later = true, dark;
+        String time = "1H";
         String minVersion = "", latest = "", title = "New Update Available", subtitle = "", badge = "MOD APK",
                 btn = "UPDATE NOW", laterText = "Remind me later", url = "", logoFile = "MrtkLogo.png", msgId = "1";
         String[] features = new String[0], screens = new String[0];
@@ -154,32 +169,20 @@ public final class TKCore {
             try {
                 JSONObject o = new JSONObject(js.trim());
                 Cfg c = new Cfg();
+                if (!keyOk(str(o, "key", ""))) return null;
                 c.enabled = o.optBoolean("enabled", true);
                 c.force = o.optBoolean("force", false);
-                c.showAlways = o.optBoolean("show_always", false);
-                c.cache = o.optBoolean("offline_cache", true);
-                c.minVersion = str(o, "min_version", "");
-                c.latest = str(o, "latest_version", "");
+                c.later = o.optBoolean("later", true);
+                c.dark = "dark".equalsIgnoreCase(str(o, "theme", "light").trim());
+                c.time = str(o, "time", "1H").trim().toUpperCase(java.util.Locale.US);
+                c.remindMs = dur(c.time, 3600000L);
+                c.latest = str(o, "version", "").trim();
                 c.title = str(o, "title", c.title);
-                c.subtitle = str(o, "subtitle", c.latest.length() > 0 ? "v" + c.latest : "");
-                c.badge = str(o, "badge", c.badge);
-                c.btn = str(o, "button_text", c.btn);
-                c.laterText = str(o, "later_text", c.laterText);
-                c.url = str(o, "update_url", "");
-                c.logoFile = str(o, "logo_file", c.logoFile);
-                c.msgId = str(o, "message_id", c.msgId);
-                c.features = arr(o, "features", 6);
-                c.screens = arr(o, "screens", 20);
-                c.remindMs = dur(str(o, "remind_after", "1h"), 3600000L);
-                c.maxPerDay = o.optInt("max_per_day", 0);
-                c.delayMs = Math.max(0, Math.min(10000, o.optInt("delay_ms", 400)));
-                JSONObject co = o.optJSONObject("colors");
-                col(co, "hero_start", c.colors, 0);
-                col(co, "hero_mid", c.colors, 1);
-                col(co, "hero_end", c.colors, 2);
-                col(co, "btn_start", c.colors, 3);
-                col(co, "btn_mid", c.colors, 4);
-                col(co, "btn_end", c.colors, 5);
+                c.badge = str(o, "badge", "TKxFreeApk");
+                c.btn = str(o, "button", c.btn);
+                c.url = str(o, "url", "");
+                c.features = arr(o, "features", 4);
+                c.msgId = Integer.toHexString((c.title + c.url + c.latest).hashCode());
                 return c;
             } catch (Throwable t) {
                 return null;
@@ -366,7 +369,7 @@ public final class TKCore {
             if (!explicit && !screenOk(c, act)) return;
             String ver = installed(act);
             final boolean force = c.force || (c.minVersion.length() > 0 && cmp(ver, c.minVersion) < 0);
-            boolean need = c.showAlways || c.latest.length() == 0 || cmp(c.latest, ver) > 0;
+            boolean need = c.latest.length() == 0 || cmp(c.latest, ver) > 0;
             if (!need && !force) return;
             SharedPreferences sp = prefs(act);
             long now = System.currentTimeMillis(), day = now / 86400000L;
@@ -399,12 +402,14 @@ public final class TKCore {
         LOGO_FILE = cfg.logoFile;
         BADGE_TEXT = cfg.badge;
         System.arraycopy(cfg.colors, 0, TH, 0, 6);
+        sDark = cfg.dark;
         Dialog old = sDlg != null ? sDlg.get() : null;
         if (old != null) safeDismiss(old);
 
         final Dialog dlg = new Dialog(act);
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dlg.setCancelable(!force);
+        final boolean dk = cfg.dark;
         dlg.setCanceledOnTouchOutside(false);
         Window hw = dlg.getWindow();
         if (hw != null) hw.setFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
@@ -445,17 +450,11 @@ public final class TKCore {
         col.addView(hero, new LinearLayout.LayoutParams(MATCH, (int) (bodyW * 146f / 330f)));
 
         // ---------- শিরোনাম + ছোট লেখা ----------
-        final TextView title = tv(act, cfg.title, 23, Color.WHITE, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        final TextView title = tv(act, cfg.title, 22, dk ? Color.WHITE : 0xFF1B2342, Typeface.create("sans-serif-medium", Typeface.NORMAL));
         title.setGravity(Gravity.CENTER);
         title.setMaxLines(2);
-        title.setShadowLayer(5 * den, 0, 2.5f * den, 0xB0285C9C);
+        title.setShadowLayer(2 * den, 0, 1.5f * den, dk ? 0xCC000000 : 0xFFFFFFFF);
         col.addView(title, new LinearLayout.LayoutParams(MATCH, WRAP));
-        final TextView mod = tv(act, cfg.subtitle, 14, 0xFF59658A, Typeface.create("sans-serif", Typeface.NORMAL));
-        mod.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(MATCH, WRAP);
-        mlp.topMargin = (int) (3 * den);
-        col.addView(mod, mlp);
-
         // ---------- ফিচার লাইন (আইকন কোড দিয়ে আঁকা) ----------
         final ArrayList<View> lines = new ArrayList<View>();
         String[] fs = cfg.features;
@@ -466,8 +465,8 @@ public final class TKCore {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setCameraDistance(6000 * den);
-            row.addView(new FeatureIcon(act, kind++), new LinearLayout.LayoutParams((int) (36 * den), (int) (29 * den)));
-            row.addView(tv(act, s, 14, 0xFF2D3652, Typeface.create("sans-serif-medium", Typeface.NORMAL)),
+            row.addView(new FeatureIcon(act, kind++), new LinearLayout.LayoutParams((int) (44 * den), (int) (34 * den)));
+            row.addView(tv(act, s, 14, dk ? 0xFFE3E8FA : 0xFF2D3652, Typeface.create("sans-serif-medium", Typeface.NORMAL)),
                     new LinearLayout.LayoutParams(0, WRAP, 1f));
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(MATCH, WRAP);
             rlp.leftMargin = (int) (31 * den * bodyW / (330 * den));
@@ -486,17 +485,15 @@ public final class TKCore {
         col.addView(btn, bp);
 
         // ---------- পরে মনে করিয়ে দিন (জোর করা আপডেট হলে থাকে না) ----------
-        final TextView later = force ? null : tv(act, cfg.laterText, 12.5f, 0xFF6B7791, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        final LaterChip later = (force || !cfg.later) ? null : new LaterChip(act, "Later  •  " + cfg.time, dk);
         if (later != null) {
-            later.setGravity(Gravity.CENTER);
-            later.getPaint().setUnderlineText(true);
-            later.setPadding(0, (int) (8 * den), 0, (int) (6 * den));
-            later.setClickable(true);
-            col.addView(later, new LinearLayout.LayoutParams(MATCH, WRAP));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (170 * den), (int) (46 * den));
+            lp.gravity = Gravity.CENTER_HORIZONTAL;
+            col.addView(later, lp);
         }
 
         // ---------- ক্রেডিট ----------
-        final TextView cv = tv(act, credit, 10.5f, 0xFF7C88A6, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        final TextView cv = tv(act, credit, 10.5f, dk ? 0xFF9AA4C4 : 0xFF66718F, Typeface.create("sans-serif-medium", Typeface.NORMAL));
         cv.setGravity(Gravity.CENTER);
         cv.setLetterSpacing(0.12f);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(MATCH, WRAP);
@@ -598,7 +595,7 @@ public final class TKCore {
                 if (tw <= 0) return;
                 if (tg[0] == null) {
                     tg[0] = new LinearGradient(0, 0, tw * 0.5f, 0,
-                            new int[]{0xFFFFFFFF, 0xFFA6F3FF, 0xFFFFFFFF}, null, Shader.TileMode.CLAMP);
+                            dk ? new int[]{0xFFFFFFFF, 0xFF7FE9FF, 0xFFFFFFFF} : new int[]{0xFF1B2342, 0xFF5B6CF0, 0xFF1B2342}, null, Shader.TileMode.CLAMP);
                     title.getPaint().setShader(tg[0]);
                 }
                 float f = (Float) va.getAnimatedValue();
@@ -618,7 +615,6 @@ public final class TKCore {
             @Override public void onAnimationUpdate(ValueAnimator va) {
                 float t = SystemClock.uptimeMillis() / 1000f;
                 for (int i = 0; i < lines.size(); i++) lines.get(i).setTranslationY(S(t * 2.2f + i * 0.9f) * 1.4f * den);
-                mod.setTranslationY(S(t * 1.8f) * 1.2f * den);
             }
         });
         flo.start();
@@ -648,7 +644,6 @@ public final class TKCore {
 
         enter(hero, 0, 0, 0.9f, -25f, 0, 260, 560, new OvershootInterpolator(1.1f));
         enter(title, 0, 16 * den, 0.9f, 0, 0, 430, 440, new OvershootInterpolator(1.2f));
-        enter(mod, 0, 12 * den, 1f, 0, 0, 520, 400, new DecelerateInterpolator());
         for (int i = 0; i < lines.size(); i++) {
             enter(lines.get(i), -30 * den, 0, 1f, -75f, 0, 640 + i * 90L, 420, new DecelerateInterpolator());
         }
@@ -744,8 +739,8 @@ public final class TKCore {
             Bitmap bm = BitmapFactory.decodeStream(in);
             if (bm == null) return null;
             int mx = Math.max(bm.getWidth(), bm.getHeight());
-            if (mx > 360) {
-                float sc = 360f / mx;
+            if (mx > 1024) {
+                float sc = 1024f / mx;
                 bm = Bitmap.createScaledBitmap(bm, Math.max(1, (int) (bm.getWidth() * sc)),
                         Math.max(1, (int) (bm.getHeight() * sc)), true);
             }
@@ -890,7 +885,7 @@ public final class TKCore {
 
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
             super.onSizeChanged(w, h, ow, oh);
-            f = new float[26 * 6];
+            f = new float[14 * 6];
             for (int i = 0; i < f.length; i += 6) {
                 f[i] = r.nextFloat() * w;
                 f[i + 1] = r.nextFloat() * h;
@@ -1128,6 +1123,7 @@ public final class TKCore {
         final Matrix mx = new Matrix(), hm = new Matrix();
         final Path hp = new Path(), heroP = new Path();
         float hb;
+        SweepGradient rgbG;
         LinearGradient baseG, heroH, heroV, shineG, skinG;
         RadialGradient halo;
         final ArrayList<Hole> holes = new ArrayList<Hole>();
@@ -1172,7 +1168,8 @@ public final class TKCore {
             act = null;
             if (w <= 0 || h <= 0) return;
             float l = INS * d, t = INS * d, r = w - l, b = h - t, u = (r - l) / 330f, rr = RAD * d;
-            int c0 = 0xFFEEF1F9, c1 = 0xFFE4E9F4;
+            int c0 = sDark ? 0xFF1A1F36 : 0xFFF7F9FF, c1 = sDark ? 0xFF0C0F1D : 0xFFDFE5F3;
+            rgbG = new SweepGradient(w / 2f, h / 2f, new int[]{0xFFFF2D55, 0xFFFFB800, 0xFF2BFF88, 0xFF00E5FF, 0xFF4D6BFF, 0xFFD42BFF, 0xFFFF2D55}, null);
             baseG = new LinearGradient(0, t, 0, b, c0, c1, Shader.TileMode.CLAMP);
             hb = Math.min(t + 190f * u, b - 40f * d);
             heroP.reset();
@@ -1185,14 +1182,14 @@ public final class TKCore {
             heroP.arcTo(rh, 270f, 90f, false);
             heroP.lineTo(r, hb);
             heroP.close();
-            heroH = new LinearGradient(l, 0, r, 0, new int[]{TH[0], TH[1], TH[2]}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+            heroH = new LinearGradient(l, 0, r, 0, sDark ? new int[]{lerp(TH[0], c0, 0.7f), lerp(TH[1], c0, 0.65f), lerp(TH[2], c0, 0.6f)} : new int[]{TH[0], TH[1], TH[2]}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
             int end = lerp(c0, c1, (hb - t) / (b - t));
             int rgb = end & 0x00FFFFFF;
             heroV = new LinearGradient(0, t, 0, hb, new int[]{rgb, 0x10000000 | rgb, 0x66000000 | rgb, 0xE6000000 | rgb, end},
                     new float[]{0f, 0.35f, 0.65f, 0.88f, 1f}, Shader.TileMode.CLAMP);
-            skinG = new LinearGradient(0, t, 0, b, new int[]{0xFFC4E2EE, 0xFFE8ECF6, 0xFFE4E9F4}, null, Shader.TileMode.CLAMP);
-            shineG = new LinearGradient(0, 0, w * 0.4f, h * 0.3f, new int[]{0x00FFFFFF, 0x55FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
-            halo = new RadialGradient(w / 2f, t + 58 * u, 110 * u, new int[]{0x66FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
+            skinG = new LinearGradient(0, t, 0, b, new int[]{lerp(c0, TH[0], 0.2f), c0, c1}, null, Shader.TileMode.CLAMP);
+            shineG = new LinearGradient(0, 0, w * 0.4f, h * 0.3f, new int[]{0x00FFFFFF, sDark ? 0x16FFFFFF : 0x44FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
+            halo = new RadialGradient(w / 2f, t + 58 * u, 110 * u, new int[]{sDark ? 0x33FFFFFF : 0x66FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
         }
 
         @Override protected void onDraw(Canvas c) {
@@ -1223,6 +1220,13 @@ public final class TKCore {
                     clipOut(c, hp);
                 }
             }
+            sh.setShader(null);
+            for (int i = 6; i >= 1; i--) {
+                rf.set(l, tp + i * d, r, b + i * d);
+                sh.setColor(lerp(sDark ? 0xFF2A3052 : 0xFFAEB9D6, sDark ? 0xFF05060C : 0xFF7E8AAE, i / 6f));
+                c.drawRoundRect(rf, rad, rad, sh);
+            }
+            sh.setColor(0xFFFFFFFF);
             rf.set(l, tp, r, b);
             sh.setShader(baseG);
             c.drawRoundRect(rf, rad, rad, sh);
@@ -1243,6 +1247,19 @@ public final class TKCore {
             st.setStrokeWidth(1f * d);
             st.setColor(0x88B9E7F5);
             c.drawRoundRect(rf, rad, rad, st);
+            if (sDark) {                            // ঘুরন্ত RGB বর্ডার
+                mx.setRotate((t * 110f) % 360f, W / 2f, H / 2f);
+                rgbG.setLocalMatrix(mx);
+                st.setShader(rgbG);
+                st.setColor(0xFF000000);
+                st.setAlpha(70);
+                st.setStrokeWidth(9f * d);
+                c.drawRoundRect(rf, rad, rad, st);
+                st.setAlpha(255);
+                st.setStrokeWidth(2.8f * d);
+                c.drawRoundRect(rf, rad, rad, st);
+                st.setShader(null);
+            }
             if (cut) {
                 c.restore();
                 c.save();
@@ -1307,101 +1324,50 @@ public final class TKCore {
         }
     }
 
-    // ============================ হিরো: কয়েন লোগো + পেডেস্টাল + অরবিট + সার্কিট ============================
+    // ============================ হিরো: 3D কয়েন + দুই স্তরের 3D মঞ্চ + 360° 3D ব্যাজ ============================
     static final class HeroView extends View {
-        static final float CX = 165f, CY = 58f, CR = 35f, FR = 29f;
-        final float d;
+        static final float CX = 165f, CY = 58f, CR = 38f, FR = 31f;
         final Bitmap a, b;
         int idx = 0;
-        boolean swapped, downIn, live;
+        boolean live, swapped = true;
         float u = 1f, flipStart = -10f;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint sh = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         final Paint st = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Path wave = new Path(), star = new Path(), gear = new Path(), tri = new Path();
+        final Path side = new Path();
         final RectF rf = new RectF();
         final Matrix mx = new Matrix();
-        final Handler h = new Handler(Looper.getMainLooper());
+        final android.graphics.Camera cam = new android.graphics.Camera();
+        final float[] hsv = {0f, 0.55f, 1f};
         final long t0 = SystemClock.uptimeMillis();
-        final float[] pos = new float[2];
         BitmapShader sa, sb;
-        final LinearGradient rimG, badgeG, discG1, discG2, robG, bShine;
-        final RadialGradient glowG;
-        final SweepGradient discSweep;
-        final float[][] lines = {
-            {125, 40, 96, 40, 96, 46, 84, 46}, {120, 66, 86, 66, 86, 80, 40, 80}, {122, 90, 84, 90, 84, 114, 82, 114},
-            {140, 100, 110, 100, 110, 128, 70, 128, 70, 140},
-            {205, 40, 234, 40, 234, 37, 248, 37}, {210, 66, 240, 66, 240, 78, 300, 78}, {208, 92, 246, 92, 246, 103, 250, 103},
-            {190, 100, 222, 100, 222, 126, 262, 126, 262, 140}};
-        final float[] lens = new float[8];
-        final float[][] tiles = {{69, 46, 0}, {68, 114, 1}, {261, 37, 2}, {263, 103, 3}};
-        final float[][] sparks = {{205, 27}, {126, 22}, {150, 12}, {284, 52}, {47, 56}, {236, 104}, {96, 98}, {185, 18}};
-        final int[] sparkCol = {0xFFFFFFFF, 0xFFFFE08A, 0xFF9CF3FF, 0xFFFFFFFF, 0xFF9CF3FF, 0xFFFFE08A, 0xFFFFFFFF, 0xFFFFE08A};
-        final Runnable flip = new Runnable() {
-            @Override public void run() {
-                doFlip();
-                h.postDelayed(this, 3400);
-            }
-        };
+        final LinearGradient sideG, topG, rimG, badgeG;
+        final RadialGradient glowG, shadowG;
+        final SweepGradient ringG;
 
         HeroView(Context c, Bitmap a, Bitmap b) {
             super(c);
-            d = c.getResources().getDisplayMetrics().density;
             this.a = a;
             this.b = b;
             st.setStyle(Paint.Style.STROKE);
-            st.setStrokeCap(Paint.Cap.ROUND);
-            st.setStrokeJoin(Paint.Join.ROUND);
             tp.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
             tp.setTextAlign(Paint.Align.CENTER);
-            // তারা
-            for (int i = 0; i < 10; i++) {
-                float ang = (float) (-Math.PI / 2 + i * Math.PI / 5), rr = (i % 2 == 0) ? 1f : 0.45f;
-                if (i == 0) star.moveTo(C(ang) * rr, S(ang) * rr); else star.lineTo(C(ang) * rr, S(ang) * rr);
-            }
-            star.close();
-            // গিয়ার (মাঝে ফুটো)
-            gear.setFillType(Path.FillType.EVEN_ODD);
-            boolean first = true;
-            for (int i = 0; i < 8; i++) {
-                float base = i * 45f;
-                float[] ang = {base - 17f, base - 9f, base + 9f, base + 17f};
-                float[] rad = {0.72f, 1f, 1f, 0.72f};
-                for (int k = 0; k < 4; k++) {
-                    double ar = Math.toRadians(ang[k]);
-                    if (first) { gear.moveTo(C(ar) * rad[k], S(ar) * rad[k]); first = false; }
-                    else gear.lineTo(C(ar) * rad[k], S(ar) * rad[k]);
-                }
-            }
-            gear.close();
-            gear.addCircle(0f, 0f, 0.36f, Path.Direction.CW);
-            tri.moveTo(-0.45f, -0.7f);
-            tri.lineTo(0.8f, 0f);
-            tri.lineTo(-0.45f, 0.7f);
-            tri.close();
-            for (int i = 0; i < lines.length; i++) {
-                float s = 0;
-                for (int k = 0; k + 3 < lines[i].length; k += 2) {
-                    float dx = lines[i][k + 2] - lines[i][k], dy = lines[i][k + 3] - lines[i][k + 1];
-                    s += (float) Math.sqrt(dx * dx + dy * dy);
-                }
-                lens[i] = s;
-            }
-            rimG = new LinearGradient(0, -CR, 0, CR, new int[]{0xFFFFF3BF, 0xFFE8B13A, 0xFFFFE18B}, null, Shader.TileMode.CLAMP);
-            glowG = new RadialGradient(0, 0, 64, new int[]{0x99FFE6A0, 0x00FFE6A0}, null, Shader.TileMode.CLAMP);
-            badgeG = new LinearGradient(0, 110.5f, 0, 131.5f, 0xFFFFEBAE, 0xFFE9B04B, Shader.TileMode.CLAMP);
-            bShine = new LinearGradient(0, 0, 24, 8, new int[]{0x00FFFFFF, 0xAAFFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
-            discG1 = new LinearGradient(0, 104, 0, 126, 0xFFC9C4F2, 0xFF8582CC, Shader.TileMode.CLAMP);
-            discG2 = new LinearGradient(0, 98, 0, 114, 0xFFFBF8FF, 0xFFC8C1EE, Shader.TileMode.CLAMP);
-            robG = new LinearGradient(0, -24, 0, 28, 0xFF6EF5A0, 0xFF2FC4D8, Shader.TileMode.CLAMP);
-            discSweep = new SweepGradient(CX, 115, new int[]{0xFF5DF2E6, 0xFFFF7BB0, 0xFFFFFFFF, 0xFF5DF2E6}, null);
+            sideG = new LinearGradient(CX - 66, 0, CX + 66, 0, new int[]{0xFF2B2F6B, 0xFF8D93E8, 0xFFDDE0FF, 0xFF6A70C4, 0xFF222559},
+                    new float[]{0f, 0.25f, 0.42f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+            topG = new LinearGradient(CX - 50, 92, CX + 40, 130, new int[]{0xFFFFFFFF, 0xFFC9CEF6, 0xFF8C92D4}, null, Shader.TileMode.CLAMP);
+            rimG = new LinearGradient(-CR, -CR, CR, CR, new int[]{0xFFFFF6C8, 0xFFE3A72F, 0xFFFFE9A0, 0xFF9C6410}, null, Shader.TileMode.CLAMP);
+            badgeG = new LinearGradient(0, -12, 0, 12, new int[]{0xFFFFF1B8, 0xFFF4B83E, 0xFFD98D17}, null, Shader.TileMode.CLAMP);
+            glowG = new RadialGradient(0, 0, 70, new int[]{0x88FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
+            shadowG = new RadialGradient(0, 0, 80, new int[]{0x66000000, 0x00000000}, null, Shader.TileMode.CLAMP);
+            ringG = new SweepGradient(0, 0, new int[]{0xFF00E5FF, 0xFF7C4DFF, 0xFFFF4FA3, 0xFFFFC53D, 0xFF00E5FF}, null);
             sa = faceShader(a);
             sb = faceShader(b);
         }
 
         static BitmapShader faceShader(Bitmap bm) {
             if (bm == null) return null;
+            bm.setHasMipMap(true);
             BitmapShader s = new BitmapShader(bm, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
             float sc = (2 * FR) / Math.min(bm.getWidth(), bm.getHeight());
             Matrix m = new Matrix();
@@ -1411,23 +1377,10 @@ public final class TKCore {
             return s;
         }
 
-        void doFlip() {
-            flipStart = (SystemClock.uptimeMillis() - t0) / 1000f;
-            swapped = false;
-        }
+        float now() { return (SystemClock.uptimeMillis() - t0) / 1000f; }
 
-        @Override protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            live = true;
-            h.postDelayed(flip, 2800);
-            invalidate();
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            live = false;
-            h.removeCallbacks(flip);
-            super.onDetachedFromWindow();
-        }
+        @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); live = true; invalidate(); }
+        @Override protected void onDetachedFromWindow() { live = false; super.onDetachedFromWindow(); }
 
         @Override protected void onSizeChanged(int w, int hh, int ow, int oh) {
             super.onSizeChanged(w, hh, ow, oh);
@@ -1435,294 +1388,136 @@ public final class TKCore {
         }
 
         @Override public boolean onTouchEvent(MotionEvent e) {
-            float x = e.getX() / u - CX, y = e.getY() / u - CY;
-            boolean in = x * x + y * y < (CR + 8) * (CR + 8);
-            int ac = e.getActionMasked();
-            if (ac == MotionEvent.ACTION_DOWN) { downIn = in; return in; }
-            if (ac == MotionEvent.ACTION_UP && downIn && in) { doFlip(); downIn = false; return true; }
-            return downIn;
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { flipStart = now(); swapped = false; }
+            return true;
         }
 
-        void pointOn(int i, float dist) {
-            float[] L = lines[i];
-            for (int k = 0; k + 3 < L.length; k += 2) {
-                float dx = L[k + 2] - L[k], dy = L[k + 3] - L[k + 1];
-                float sl = (float) Math.sqrt(dx * dx + dy * dy);
-                if (dist <= sl || k + 5 >= L.length) {
-                    float f = sl == 0 ? 0 : Math.min(1f, dist / sl);
-                    pos[0] = L[k] + dx * f;
-                    pos[1] = L[k + 1] + dy * f;
-                    return;
+        // পুরু সিলিন্ডার (পাশের দেয়াল + উপরের তল + 360° ঘোরা আলো)
+        void slab(Canvas c, float y, float rx, float ry, float hgt, float t, float dir) {
+            side.reset();
+            rf.set(CX - rx, y - ry, CX + rx, y + ry);
+            side.arcTo(rf, 0f, 180f, true);
+            rf.offset(0f, hgt);
+            side.arcTo(rf, 180f, -180f, false);
+            side.close();
+            sh.setShader(sideG);
+            c.drawPath(side, sh);
+            rf.offset(0f, -hgt);
+            sh.setShader(topG);
+            c.drawOval(rf, sh);
+            st.setStrokeWidth(1.4f);
+            st.setColor(0xEEFFFFFF);
+            c.drawOval(rf, st);
+            for (int i = 0; i < 12; i++) {
+                float an = t * 1.3f * dir + i * 0.5236f, z = S(an);
+                if (z < 0f) continue;
+                hsv[0] = (t * 50f + i * 30f) % 360f;
+                float x = CX + rx * C(an), yy = y + ry * z + hgt * 0.55f;
+                int col = Color.HSVToColor(hsv);
+                p.setColor((col & 0x00FFFFFF) | 0x55000000);
+                c.drawCircle(x, yy, 2f + 2.4f * z, p);
+                p.setColor(col);
+                c.drawCircle(x, yy, 0.8f + 1.1f * z, p);
+            }
+        }
+
+        void badge(Canvas c, float t) {
+            float cyc = t % 4.2f;
+            float spin = cyc > 3f ? (cyc - 3f) / 1.2f : 0f;
+            spin = spin * spin * (3f - 2f * spin);
+            float ang = spin * 360f + (spin == 0f ? S(t * 1.6f) * 16f : S(t * 1.6f) * 16f * (1f - S(spin * 3.1416f)));
+            tp.setTextSize(11.5f);
+            float bw = Math.max(84f, tp.measureText(BADGE_TEXT) + 30f);
+            boolean back = Math.cos(Math.toRadians(ang)) < 0;
+            for (int i = 7; i >= 0; i--) {
+                int z = back ? 7 - i : i;          // দূরের স্তর আগে
+                c.save();
+                c.translate(CX, 128f);
+                cam.save();
+                cam.rotateX(10f);
+                cam.rotateY(ang);
+                cam.translate(0f, 0f, z - 3.5f);
+                cam.applyToCanvas(c);
+                cam.restore();
+                rf.set(-bw / 2f, -11.5f, bw / 2f, 11.5f);
+                if (i > 0) {
+                    p.setColor(GlassCard.lerp(0xFFC17A12, 0xFF5E3606, z / 7f));
+                    c.drawRoundRect(rf, 11.5f, 11.5f, p);
+                } else {
+                    if (back) c.scale(-1f, 1f);
+                    sh.setShader(badgeG);
+                    c.drawRoundRect(rf, 11.5f, 11.5f, sh);
+                    hsv[0] = (t * 60f) % 360f;
+                    st.setStrokeWidth(1.4f);
+                    st.setColor(Color.HSVToColor(hsv));
+                    c.drawRoundRect(rf, 11.5f, 11.5f, st);
+                    tp.setColor(0xAAFFFFFF);
+                    c.drawText(BADGE_TEXT, 0f, 5f, tp);
+                    tp.setColor(0xFF4A2804);
+                    c.drawText(BADGE_TEXT, 0f, 4f, tp);
                 }
-                dist -= sl;
+                c.restore();
             }
-        }
-
-        void wave(Canvas c, float x0, float x1, float y0, float amp, int color, float t, float speed) {
-            wave.reset();
-            int n = 28;
-            for (int i = 0; i <= n; i++) {
-                float f = i / (float) n;
-                float x = x0 + (x1 - x0) * f;
-                float ph = (f + t * speed) % 1f;
-                float e = (float) Math.exp(-Math.pow((ph - 0.5f) * 8f, 2));
-                float y = y0 - amp * e * C((ph - 0.5f) * 26f);
-                if (i == 0) wave.moveTo(x, y); else wave.lineTo(x, y);
-            }
-            st.setStrokeWidth(3.2f);
-            st.setColor((color & 0x00FFFFFF) | 0x44000000);
-            c.drawPath(wave, st);
-            st.setStrokeWidth(1.2f);
-            st.setColor(color);
-            c.drawPath(wave, st);
-        }
-
-        void ring(Canvas c, int ri, boolean front, float t) {
-            float rx = ri == 0 ? 80f : 64f, ry = ri == 0 ? 17f : 12f, rot = ri == 0 ? -9f : 7f;
-            float phi = ri == 0 ? t * 1.9f : 2f - t * 1.4f;
-            c.save();
-            c.translate(CX, 84f);
-            c.rotate(rot);
-            rf.set(-rx, -ry, rx, ry);
-            float s0 = front ? 0f : 180f;
-            st.setStrokeWidth(4f);
-            st.setColor(0x33FFD27A);
-            c.drawArc(rf, s0, 180f, false, st);
-            st.setStrokeWidth(1.3f);
-            st.setColor(ri == 0 ? 0xCCFFFFFF : 0x99FFE7A8);
-            c.drawArc(rf, s0, 180f, false, st);
-            float sy = S(phi);
-            if ((sy > 0) == front) {
-                float x = rx * C(phi), y = ry * sy;
-                p.setColor(0x66FFE18A);
-                c.drawCircle(x, y, 5f, p);
-                p.setColor(0xFFFFF2B8);
-                c.drawCircle(x, y, 2.2f, p);
-            }
-            c.restore();
-        }
-
-        void icon(Canvas c, int kind, float t) {
-            p.setColor(0xFF6A79AB);
-            switch (kind) {
-                case 0:
-                    c.drawPath(tri, p);
-                    break;
-                case 1:
-                    c.rotate(t * 30f);
-                    c.drawPath(gear, p);
-                    break;
-                case 2:
-                    c.drawRoundRect(-0.7f, -0.75f, 0.7f, 0.85f, 0.18f, 0.18f, p);
-                    p.setColor(0xFF4F5F94);
-                    c.drawRoundRect(-0.35f, -0.95f, 0.35f, -0.55f, 0.1f, 0.1f, p);
-                    p.setColor(0xFFDDE3F6);
-                    c.drawRect(-0.4f, -0.15f, 0.4f, -0.02f, p);
-                    c.drawRect(-0.4f, 0.22f, 0.22f, 0.35f, p);
-                    break;
-                default:
-                    c.drawRoundRect(-0.9f, -0.7f, 0.9f, 0.5f, 0.35f, 0.35f, p);
-                    tmpTail(c);
-                    st.setStrokeWidth(0.13f);
-                    st.setColor(0xFFDDE3F6);
-                    rf.set(-0.55f, -0.3f, -0.12f, 0.08f);
-                    c.drawArc(rf, 200, 140, false, st);
-                    rf.set(0.12f, -0.3f, 0.55f, 0.08f);
-                    c.drawArc(rf, 200, 140, false, st);
-                    break;
-            }
-        }
-
-        void tmpTail(Canvas c) {
-            wave.reset();
-            wave.moveTo(-0.45f, 0.4f);
-            wave.lineTo(-0.7f, 0.95f);
-            wave.lineTo(0.05f, 0.4f);
-            wave.close();
-            c.drawPath(wave, p);
-        }
-
-        void robot(Canvas c) {
-            sh.setShader(robG);
-            c.drawRoundRect(-13f, -4f, 13f, 22f, 5f, 5f, sh);
-            rf.set(-13f, -22f, 13f, 4f);
-            c.drawArc(rf, 180f, 180f, true, sh);
-            c.drawRoundRect(-19f, -3f, -15f, 13f, 2f, 2f, sh);
-            c.drawRoundRect(15f, -3f, 19f, 13f, 2f, 2f, sh);
-            c.drawRoundRect(-8f, 20f, -3f, 29f, 2f, 2f, sh);
-            c.drawRoundRect(3f, 20f, 8f, 29f, 2f, 2f, sh);
-            st.setStrokeWidth(2f);
-            st.setColor(0xFF4DE08E);
-            c.drawLine(-8f, -17f, -12f, -25f, st);
-            c.drawLine(8f, -17f, 12f, -25f, st);
-            p.setColor(0xFFFFFFFF);
-            c.drawCircle(-6f, -11f, 2f, p);
-            c.drawCircle(6f, -11f, 2f, p);
-            c.drawRoundRect(-11f, 3f, 11f, 15f, 3f, 3f, p);
-            tp.setTextSize(9f);
-            tp.setColor(0xFF1E5BD6);
-            c.drawText("APK", 0f, 12f, tp);
         }
 
         @Override protected void onDraw(Canvas c) {
-            float t = (SystemClock.uptimeMillis() - t0) / 1000f;
+            float t = now();
             c.save();
             c.scale(u, u);
 
-            // সার্কিট রেখা + চলন্ত আলোর বিন্দু
-            for (int i = 0; i < lines.length; i++) {
-                float[] L = lines[i];
-                st.setStrokeWidth(0.9f);
-                st.setColor(0x73FFFFFF);
-                for (int k = 0; k + 3 < L.length; k += 2) c.drawLine(L[k], L[k + 1], L[k + 2], L[k + 3], st);
-                p.setColor(0xB3FFFFFF);
-                c.drawCircle(L[L.length - 2], L[L.length - 1], 1.8f, p);
-                pointOn(i, (t * 38f + i * 0.37f * lens[i]) % lens[i]);
-                p.setColor(0x4D9CF3FF);
-                c.drawCircle(pos[0], pos[1], 4f, p);
-                p.setColor(0xFFFFFFFF);
-                c.drawCircle(pos[0], pos[1], 1.5f, p);
-            }
-            p.setColor(0x55FFFFFF);
-            for (int r = 0; r < 3; r++) for (int k = 0; k < 4; k++) {
-                c.drawCircle(30 + k * 4f, 56 + r * 4f, 0.7f, p);
-                c.drawCircle(284 + k * 4f, 62 + r * 4f, 0.7f, p);
-            }
-            wave(c, 22f, 70f, 82f, 9f, 0xFF5DF2E6, t, 0.45f);
-            wave(c, 270f, 312f, 78f, 9f, 0xFFFF7BB0, t, 0.4f);
+            c.save();                                   // মেঝের নরম ছায়া
+            c.translate(CX, 128f);
+            c.scale(1f, 0.22f);
+            sh.setShader(shadowG);
+            c.drawCircle(0f, 0f, 80f, sh);
+            c.restore();
 
-            // আইকন টাইল
-            for (int i = 0; i < tiles.length; i++) {
-                float bob = S(t * 1.6f + i * 1.3f) * 2f, x = tiles[i][0], y = tiles[i][1] + bob;
-                rf.set(x - 13f, y - 13f, x + 13f, y + 13f);
-                p.setColor(0x73FFFFFF);
-                c.drawRoundRect(rf, 7f, 7f, p);
-                st.setStrokeWidth(0.9f);
-                st.setColor(0xB3FFFFFF);
-                c.drawRoundRect(rf, 7f, 7f, st);
-                c.save();
-                c.translate(x, y);
-                c.scale(7f, 7f);
-                icon(c, (int) tiles[i][2], t);
-                c.restore();
-            }
+            slab(c, 112f, 66f, 14f, 10f, t, 1f);
+            slab(c, 101f, 48f, 10f, 9f, t, -1f);
 
-            // মেঝের আলো + পেছনের অরবিট
-            float pl = 0.7f + 0.3f * S(t * 2.4f);
-            for (int k = 0; k < 3; k++) {
-                float rxx = 70f - k * 9f, ryy = 15f - k * 3f;
-                rf.set(CX - rxx, 113f - ryy, CX + rxx, 113f + ryy);
-                p.setColor(Color.argb((int) ((26 + 14 * k) * pl), 90, 230, 235));
-                c.drawOval(rf, p);
-            }
-            ring(c, 0, false, t);
-            ring(c, 1, false, t);
+            float ft = (t - flipStart) / 0.7f;
+            if (ft > 1f && t - Math.max(0f, flipStart) > 3.4f) { flipStart = t; swapped = false; ft = 0f; }
+            float ang = (ft >= 0f && ft <= 1f) ? ft * 360f : S(t * 1.4f) * 22f;
+            if (!swapped && ft >= 0.25f) { swapped = true; if (a != null && b != null) idx ^= 1; }
+            float cs = (float) Math.cos(Math.toRadians(ang)), sn = (float) Math.sin(Math.toRadians(ang));
+            float sx = Math.max(0.04f, Math.abs(cs));
 
-            // পেডেস্টাল
-            rf.set(CX - 52f, 104f, CX + 52f, 126f);
-            sh.setShader(discG1);
-            c.drawOval(rf, sh);
-            mx.setRotate(t * 90f, CX, 115f);
-            discSweep.setLocalMatrix(mx);
-            st.setShader(discSweep);
-            st.setStrokeWidth(1.8f);
-            c.drawOval(rf, st);
-            st.setShader(null);
-            rf.set(CX - 40f, 98f, CX + 40f, 114f);
-            sh.setShader(discG2);
-            c.drawOval(rf, sh);
-            st.setStrokeWidth(1.2f);
-            st.setColor(0xCCFFD98A);
-            c.drawOval(rf, st);
-
-            // কয়েন
-            float intro = 1f;
-            if (t < 0.9f) { float x = t / 0.9f - 1f; intro = 1f + 2.70158f * x * x * x + 1.70158f * x * x; }
-            float sx = 1f, ft = (t - flipStart) / 0.6f;
-            if (ft >= 0f && ft <= 1f) {
-                float ang = ft * 3.1416f;
-                sx = Math.max(0.03f, Math.abs(C(ang)));
-                if (!swapped && ang >= 1.5708f) { swapped = true; if (a != null && b != null) idx ^= 1; }
-            }
             c.save();
             c.translate(CX, CY + S(t * 2f) * 2.5f);
-            c.scale(sx * intro, intro);
             sh.setShader(glowG);
-            sh.setAlpha((int) (255 * (0.7f + 0.3f * S(t * 2.6f))));
-            c.drawCircle(0f, 0f, 64f, sh);
-            sh.setAlpha(255);
+            c.drawCircle(0f, 0f, 70f, sh);
+            mx.setRotate(t * 80f);                      // কয়েন ঘিরে রঙিন বলয়
+            ringG.setLocalMatrix(mx);
+            st.setShader(ringG);
+            st.setStrokeWidth(2.2f);
+            c.drawCircle(0f, 0f, CR + 7f, st);
+            st.setShader(null);
+            for (int i = 8; i >= 1; i--) {              // কয়েনের পুরুত্ব
+                c.save();
+                c.translate(-sn * i * 0.9f, i * 0.2f);
+                c.scale(sx, 1f);
+                p.setColor((i & 1) == 0 ? 0xFF9A640E : 0xFFC98E20);
+                c.drawCircle(0f, 0f, CR, p);
+                c.restore();
+            }
+            c.scale(sx, 1f);
             sh.setShader(rimG);
             c.drawCircle(0f, 0f, CR, sh);
-            p.setColor(0xFFC98A22);
-            c.drawCircle(0f, 0f, CR - 4.2f, p);
-            p.setColor(0xFFFFF3C9);
-            c.drawCircle(0f, 0f, CR - 5.4f, p);
+            p.setColor(0xFF8A5A0C);
+            c.drawCircle(0f, 0f, FR + 2.4f, p);
+            p.setColor(0xFFFFFFFF);
+            c.drawCircle(0f, 0f, FR + 1f, p);
             BitmapShader cur = idx == 0 ? (sa != null ? sa : sb) : (sb != null ? sb : sa);
             if (cur != null) {
                 sh.setShader(cur);
                 c.drawCircle(0f, 0f, FR, sh);
-            } else {
-                robot(c);
             }
-            p.setColor(0x38FFFFFF);
-            rf.set(-22f, -30f, 12f, -8f);
+            p.setColor(0x33FFFFFF);
+            rf.set(-24f, -30f, 12f, -10f);
             c.drawOval(rf, p);
-            st.setStrokeWidth(1.6f);
-            st.setColor(0xCCFFFFFF);
-            rf.set(-CR + 1.5f, -CR + 1.5f, CR - 1.5f, CR - 1.5f);
-            c.drawArc(rf, t * 140f, 46f, false, st);
             c.restore();
 
-            ring(c, 0, true, t);
-            ring(c, 1, true, t);
-
-            // MOD APK ব্যাজ
-            c.save();
-            c.translate(0f, S(t * 2.2f + 1f) * 1.2f);
-            p.setColor(0x33000000);
-            tp.setTextSize(10.5f);
-            float bw = Math.max(74f, tp.measureText(BADGE_TEXT) + 26f);
-            rf.set(CX - bw / 2f + 5f, 128f, CX + bw / 2f - 5f, 134f);
-            c.drawOval(rf, p);
-            rf.set(CX - bw / 2f, 110.5f, CX + bw / 2f, 131.5f);
-            sh.setShader(badgeG);
-            c.drawRoundRect(rf, 10.5f, 10.5f, sh);
-            mx.setTranslate(CX - 50f + ((t % 2.4f) / 2.4f) * 110f, 111f);
-            bShine.setLocalMatrix(mx);
-            sh.setShader(bShine);
-            c.drawRoundRect(rf, 10.5f, 10.5f, sh);
-            st.setStrokeWidth(1f);
-            st.setColor(0xE6FFFFFF);
-            c.drawRoundRect(rf, 10.5f, 10.5f, st);
-            tp.setTextSize(10.5f);
-            tp.setColor(0xFF6B3E0E);
-            c.drawText(BADGE_TEXT, CX, 125.2f, tp);
-            c.restore();
-
-            // তারা + ঝিকিমিকি
-            float[][] stars = {{221f, 79f, 11f}, {111f, 49f, 7f}};
-            for (int i = 0; i < stars.length; i++) {
-                c.save();
-                c.translate(stars[i][0], stars[i][1] + S(t * 1.7f + i * 2f) * 2f);
-                c.rotate(S(t * 1.3f + i) * 14f);
-                float k = stars[i][2] * (1f + 0.1f * S(t * 3f + i));
-                c.scale(k, k);
-                p.setColor(0xFFFFC73A);
-                c.drawPath(star, p);
-                st.setStrokeWidth(0.12f);
-                st.setColor(0xFFFFE9A8);
-                c.drawPath(star, st);
-                c.restore();
-            }
-            st.setStrokeWidth(1f);
-            for (int i = 0; i < sparks.length; i++) {
-                float s = S(t * 2.2f + i * 1.7f);
-                if (s <= 0f) continue;
-                float L = 4.5f * s;
-                st.setColor((sparkCol[i] & 0x00FFFFFF) | ((int) (230 * s) << 24));
-                c.drawLine(sparks[i][0] - L, sparks[i][1], sparks[i][0] + L, sparks[i][1], st);
-                c.drawLine(sparks[i][0], sparks[i][1] - L, sparks[i][0], sparks[i][1] + L, st);
-            }
+            badge(c, t);
             c.restore();
             if (live) postInvalidateOnAnimation();
         }
@@ -1780,8 +1575,14 @@ public final class TKCore {
             float cy = getHeight() / 2f, cx = 22 * d, s = 10.5f * d;
             p.setColor(0xFF9AA5C0);
             c.drawCircle(5 * d, cy, 2 * d, p);
+            float e = 13 * d;
+            p.setColor(sDark ? 0xFF05070F : 0xFF9FAACB);
+            c.drawRoundRect(cx - e, cy - e + 2.5f * d, cx + e, cy + e + 2.5f * d, 8 * d, 8 * d, p);
+            p.setColor(sDark ? 0xFF2B3357 : 0xFFFFFFFF);
+            c.drawRoundRect(cx - e, cy - e, cx + e, cy + e, 8 * d, 8 * d, p);
             c.save();
             c.translate(cx, cy);
+            c.scale(0.8f, 0.8f);
             if (kind == 0) {
                 c.rotate(S(t * 1.8f) * 12f);
                 float k = s * (1f + 0.09f * S(t * 3.2f));
@@ -1912,6 +1713,11 @@ public final class TKCore {
             c.scale(sc, sc, W / 2f, H / 2f);
             sh.setShader(fill);
             c.drawRoundRect(r, rad, rad, sh);
+            if (!isPressed()) {
+                p.setColor(0xFF23408F);
+                c.drawRoundRect(r.left, r.top + 6 * d, r.right, r.bottom + 6 * d, rad, rad, p);
+                c.drawRoundRect(r, rad, rad, sh);
+            }
             p.setColor(0x55FFFFFF);
             rf.set(r.left + 8 * d, r.top + 2.5f * d, r.right - 8 * d, r.centerY());
             c.drawRoundRect(rf, rad * 0.8f, rad * 0.5f, p);
@@ -1958,5 +1764,60 @@ public final class TKCore {
             }
             return super.onTouchEvent(e);
         }
+    }
+
+    // ============================ পরে: 3D চিপ + চলন্ত ঘড়ি ============================
+    static final class LaterChip extends View {
+        final float d;
+        final String text;
+        final boolean dark;
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint st = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final RectF r = new RectF();
+        final long t0 = SystemClock.uptimeMillis();
+        boolean live;
+
+        LaterChip(Context c, String text, boolean dark) {
+            super(c);
+            d = c.getResources().getDisplayMetrics().density;
+            this.text = text;
+            this.dark = dark;
+            st.setStyle(Paint.Style.STROKE);
+            st.setStrokeCap(Paint.Cap.ROUND);
+            setClickable(true);
+        }
+
+        @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); live = true; invalidate(); }
+        @Override protected void onDetachedFromWindow() { live = false; super.onDetachedFromWindow(); }
+
+        @Override protected void onDraw(Canvas c) {
+            float t = (SystemClock.uptimeMillis() - t0) / 1000f;
+            float push = isPressed() ? 3 * d : 0, w = getWidth(), h = getHeight();
+            r.set(2 * d, 4 * d, w - 2 * d, h - 7 * d);
+            float rad = r.height() / 2f;
+            p.setColor(dark ? 0xFF05070F : 0xFF9FAACB);
+            c.drawRoundRect(r.left, r.top + 4 * d, r.right, r.bottom + 4 * d, rad, rad, p);
+            c.save();
+            c.translate(0, push);
+            p.setColor(dark ? 0xFF262E50 : 0xFFFFFFFF);
+            c.drawRoundRect(r, rad, rad, p);
+            float cx = r.left + 22 * d, cy = r.centerY(), k = 10 * d;
+            st.setStrokeWidth(2 * d);
+            st.setColor(dark ? 0xFF3C4672 : 0xFFD5DBEE);
+            c.drawCircle(cx, cy, k, st);
+            st.setColor(0xFF23C9E8);
+            c.drawArc(cx - k, cy - k, cx + k, cy + k, -90f, (t % 3f) * 120f, false, st);
+            st.setColor(dark ? 0xFFFFFFFF : 0xFF2D3652);
+            c.drawLine(cx, cy, cx + C(t * 4f) * k * 0.65f, cy + S(t * 4f) * k * 0.65f, st);
+            c.drawLine(cx, cy, cx + C(t * 0.7f) * k * 0.42f, cy + S(t * 0.7f) * k * 0.42f, st);
+            p.setColor(dark ? 0xFFE3E8FA : 0xFF2D3652);
+            p.setTextSize(r.height() * 0.42f);
+            p.setTextAlign(Paint.Align.CENTER);
+            c.drawText(text, r.centerX() + 11 * d, cy - (p.descent() + p.ascent()) / 2f, p);
+            c.restore();
+            if (live) postInvalidateOnAnimation();
+        }
+
+        @Override protected void drawableStateChanged() { super.drawableStateChanged(); invalidate(); }
     }
 }

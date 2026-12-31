@@ -1,34 +1,19 @@
 {
+  "key": "TK-FF4D39672CB8468179358038",
   "enabled": true,
-  "message_id": "v6.2.0-a",
   "force": false,
-  "latest_version": "6.2.0",
-  "min_version": "",
-  "show_always": false,
+  "later": true,
+  "time": "1H",
+  "theme": "dark",
+  "version": "",
   "title": "New Update Available",
-  "subtitle": "v6.2.0",
-  "badge": "MOD APK",
+  "badge": "TKxFreeApk",
   "features": [
     "All Premium Features Unlocked",
     "Safe, Secure & Anti-Ban",
     "Ad-Free & Fast Performance",
     "New Pro Tools Added"
   ],
-  "button_text": "UPDATE NOW",
-  "update_url": "https://t.me/your_channel",
-  "later_text": "Remind me later",
-  "remind_after": "1h",
-  "max_per_day": 0,
-  "delay_ms": 400,
-  "screens": [],
-  "logo_file": "MrtkLogo.png",
-  "offline_cache": true,
-  "colors": {
-    "hero_start": "#6FD6CF",
-    "hero_mid": "#A7B6E2",
-    "hero_end": "#9A82D6",
-    "btn_start": "#21DCCB",
-    "btn_mid": "#3BA6F2",
-    "btn_end": "#4D6BF1"
-  }
+  "button": "UPDATE NOW",
+  "url": "https://t.me/TKxFreeApk"
 }
