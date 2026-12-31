@@ -1342,9 +1342,141 @@ public final class TKCore {
         final float[] hsv = {0f, 0.55f, 1f};
         final long t0 = SystemClock.uptimeMillis();
         BitmapShader sa, sb;
-        final LinearGradient sideG, topG, rimG, badgeG;
+        final LinearGradient sideG, topG, rimG, badgeG, tileG;
         final RadialGradient glowG, shadowG;
         final SweepGradient ringG;
+
+        // দুই পাশের সার্কিট নকশা (বাম দিক; ডান দিক আয়নার মতো)
+        static final float[][] LN = {
+            {118, 38, 96, 38, 86, 28, 58, 28}, {116, 58, 100, 58, 92, 66, 40, 66},
+            {116, 80, 92, 80, 84, 90, 30, 90}, {112, 96, 100, 108, 100, 126, 56, 126}};
+        static final float[][] TL = {{62, 46, 0}, {52, 108, 1}, {268, 46, 2}, {278, 108, 3}};
+        final Path trace = new Path(), sym = new Path();
+
+        // উঁচু ধাতব তার + চলন্ত আলো
+        void circuits(Canvas c, float t) {
+            for (int side2 = 0; side2 < 2; side2++) {
+                c.save();
+                if (side2 == 1) c.scale(-1f, 1f, CX, 0f);
+                for (int i = 0; i < LN.length; i++) {
+                    float[] L = LN[i];
+                    trace.reset();
+                    trace.moveTo(L[0], L[1]);
+                    for (int k = 2; k < L.length; k += 2) trace.lineTo(L[k], L[k + 1]);
+                    st.setStrokeWidth(2.6f);
+                    st.setColor(0x66000000);
+                    c.save(); c.translate(0f, 1.8f); c.drawPath(trace, st); c.restore();
+                    st.setColor(0xFF6C74C8);
+                    c.drawPath(trace, st);
+                    st.setStrokeWidth(0.9f);
+                    st.setColor(0xFFEFF1FF);
+                    c.save(); c.translate(0f, -0.6f); c.drawPath(trace, st); c.restore();
+
+                    float x = L[L.length - 2], y = L[L.length - 1];
+                    p.setColor(0x66000000); c.drawCircle(x, y + 1.8f, 3.4f, p);
+                    p.setColor(0xFF8D93E8); c.drawCircle(x, y, 3.4f, p);
+                    p.setColor(0xFFFFFFFF); c.drawCircle(x - 0.8f, y - 0.8f, 1.3f, p);
+
+                    float f = ((t * 0.55f + i * 0.23f + side2 * 0.4f) % 1f) * 3f;
+                    int k = (int) f * 2;
+                    float q = f - (int) f;
+                    float px = L[k] + (L[k + 2] - L[k]) * q, py = L[k + 1] + (L[k + 3] - L[k + 1]) * q;
+                    p.setColor(0x5500E5FF); c.drawCircle(px, py, 4.5f, p);
+                    p.setColor(0xFFC8FAFF); c.drawCircle(px, py, 1.7f, p);
+                }
+                // হার্টবিট তরঙ্গ
+                trace.reset();
+                for (int n = 0; n <= 24; n++) {
+                    float f = n / 24f, ph = (f + t * 0.45f) % 1f;
+                    float e = (float) Math.exp(-Math.pow((ph - 0.5f) * 8f, 2));
+                    float x = 12f + 62f * f, y = 78f - 10f * e * C((ph - 0.5f) * 26f);
+                    if (n == 0) trace.moveTo(x, y); else trace.lineTo(x, y);
+                }
+                int col = side2 == 0 ? 0xFF35E8DC : 0xFFFF6FA8;
+                st.setStrokeWidth(4f); st.setColor((col & 0x00FFFFFF) | 0x44000000); c.drawPath(trace, st);
+                st.setStrokeWidth(1.5f); st.setColor(col); c.drawPath(trace, st);
+                c.restore();
+            }
+        }
+
+        // পুরু 3D চিহ্নের ঘর (ভাসে ও দোলে)
+        void tiles(Canvas c, float t) {
+            for (int i = 0; i < TL.length; i++) {
+                c.save();
+                c.translate(TL[i][0], TL[i][1] + S(t * 1.6f + i * 1.3f) * 2.5f);
+                cam.save();
+                cam.rotateX(8f);
+                cam.rotateY(S(t * 1.3f + i * 1.7f) * 28f);
+                cam.applyToCanvas(c);
+                cam.restore();
+                p.setColor(0x44000000);
+                rf.set(-13f, -8f, 13f, 19f); c.drawRoundRect(rf, 8f, 8f, p);
+                for (int z = 5; z >= 1; z--) {
+                    p.setColor(GlassCard.lerp(0xFF7C83D6, 0xFF2E3270, z / 5f));
+                    rf.set(-14f, -14f + z, 14f, 14f + z); c.drawRoundRect(rf, 8f, 8f, p);
+                }
+                sh.setShader(tileG);
+                rf.set(-14f, -14f, 14f, 14f); c.drawRoundRect(rf, 8f, 8f, sh);
+                st.setStrokeWidth(1.2f); st.setColor(0xFFFFFFFF); c.drawRoundRect(rf, 8f, 8f, st);
+                c.translate(0f, 1.2f);
+                symbol(c, (int) TL[i][2], t, 0x55000000);
+                c.translate(0f, -1.2f);
+                symbol(c, (int) TL[i][2], t, i % 2 == 0 ? 0xFF3F6FE8 : 0xFF8B4FE0);
+                c.restore();
+            }
+        }
+
+        void symbol(Canvas c, int kind, float t, int col) {
+            p.setColor(col);
+            st.setColor(col);
+            st.setStrokeWidth(2.2f);
+            sym.reset();
+            if (kind == 0) {                       // প্লে
+                sym.moveTo(-4f, -6.5f); sym.lineTo(7f, 0f); sym.lineTo(-4f, 6.5f); sym.close();
+                c.drawPath(sym, p);
+            } else if (kind == 1) {                // ঘুরন্ত গিয়ার
+                c.save();
+                c.rotate(t * 40f);
+                c.drawCircle(0f, 0f, 4.5f, st);
+                for (int k = 0; k < 8; k++) { c.drawLine(0f, -5f, 0f, -7.8f, st); c.rotate(45f); }
+                c.restore();
+            } else if (kind == 2) {                // ব্যাটারি/অ্যাপ বক্স
+                c.drawRoundRect(-5.5f, -6f, 5.5f, 7.5f, 2f, 2f, st);
+                c.drawRect(-2.5f, -8.5f, 2.5f, -6f, p);
+                c.drawLine(-2.5f, -1f, 2.5f, -1f, st);
+                c.drawLine(-2.5f, 3f, 1f, 3f, st);
+            } else {                               // চ্যাট
+                c.drawRoundRect(-7.5f, -6.5f, 7.5f, 4f, 3.5f, 3.5f, p);
+                sym.moveTo(-4f, 3f); sym.lineTo(-6f, 8f); sym.lineTo(1f, 3f); sym.close();
+                c.drawPath(sym, p);
+            }
+        }
+
+        // 3D তারা
+        void stars(Canvas c, float t) {
+            for (int i = 0; i < 4; i++) {
+                float x = i == 0 ? 222f : i == 1 ? 108f : i == 2 ? 300f : 28f;
+                float y = i == 0 ? 84f : i == 1 ? 24f : i == 2 ? 22f : 36f;
+                float k = (i < 2 ? 9f : 6f) * (1f + 0.12f * S(t * 3f + i));
+                c.save();
+                c.translate(x, y + S(t * 1.7f + i * 2f) * 2f);
+                c.scale(k, k);
+                c.rotate(S(t * 1.3f + i) * 16f);
+                sym.reset();
+                for (int n = 0; n < 10; n++) {
+                    float an = -1.5708f + n * 0.6283f, r = n % 2 == 0 ? 1f : 0.46f;
+                    if (n == 0) sym.moveTo(C(an) * r, S(an) * r); else sym.lineTo(C(an) * r, S(an) * r);
+                }
+                sym.close();
+                p.setColor(0xFF9A640E);
+                c.save(); c.translate(0.08f, 0.2f); c.drawPath(sym, p); c.restore();
+                p.setColor(0xFFFFC93A);
+                c.drawPath(sym, p);
+                p.setColor(0x99FFFFFF);
+                c.scale(0.45f, 0.45f); c.translate(-0.2f, -0.3f); c.drawPath(sym, p);
+                c.restore();
+            }
+        }
 
         HeroView(Context c, Bitmap a, Bitmap b) {
             super(c);
@@ -1361,6 +1493,7 @@ public final class TKCore {
             glowG = new RadialGradient(0, 0, 70, new int[]{0x88FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
             shadowG = new RadialGradient(0, 0, 80, new int[]{0x66000000, 0x00000000}, null, Shader.TileMode.CLAMP);
             ringG = new SweepGradient(0, 0, new int[]{0xFF00E5FF, 0xFF7C4DFF, 0xFFFF4FA3, 0xFFFFC53D, 0xFF00E5FF}, null);
+            tileG = new LinearGradient(-14, -14, 14, 14, 0xFFFFFFFF, 0xFFC5CBF4, Shader.TileMode.CLAMP);
             sa = faceShader(a);
             sb = faceShader(b);
         }
@@ -1472,6 +1605,11 @@ public final class TKCore {
             c.drawCircle(0f, 0f, 80f, sh);
             c.restore();
 
+            st.setStrokeCap(Paint.Cap.ROUND);
+            st.setStrokeJoin(Paint.Join.ROUND);
+            circuits(c, t);
+            tiles(c, t);
+
             slab(c, 112f, 66f, 14f, 10f, t, 1f);
             slab(c, 101f, 48f, 10f, 9f, t, -1f);
 
@@ -1518,6 +1656,7 @@ public final class TKCore {
             c.restore();
 
             badge(c, t);
+            stars(c, t);
             c.restore();
             if (live) postInvalidateOnAnimation();
         }
