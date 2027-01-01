@@ -447,7 +447,7 @@ public final class TKCore {
 
         // ---------- হিরো: কয়েন লোগো, পেডেস্টাল, অরবিট ----------
         final HeroView hero = new HeroView(act, loadAsset(act), appIcon(act));
-        col.addView(hero, new LinearLayout.LayoutParams(MATCH, (int) (bodyW * 146f / 330f)));
+        col.addView(hero, new LinearLayout.LayoutParams(MATCH, (int) (bodyW * 180f / 330f)));
 
         // ---------- শিরোনাম + ছোট লেখা ----------
         final TextView title = tv(act, cfg.title, 22, dk ? Color.WHITE : 0xFF1B2342, Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -1171,7 +1171,7 @@ public final class TKCore {
             int c0 = sDark ? 0xFF1A1F36 : 0xFFF7F9FF, c1 = sDark ? 0xFF0C0F1D : 0xFFDFE5F3;
             rgbG = new SweepGradient(w / 2f, h / 2f, new int[]{0xFFFF2D55, 0xFFFFB800, 0xFF2BFF88, 0xFF00E5FF, 0xFF4D6BFF, 0xFFD42BFF, 0xFFFF2D55}, null);
             baseG = new LinearGradient(0, t, 0, b, c0, c1, Shader.TileMode.CLAMP);
-            hb = Math.min(t + 190f * u, b - 40f * d);
+            hb = Math.min(t + 224f * u, b - 40f * d);
             heroP.reset();
             heroP.moveTo(l, hb);
             heroP.lineTo(l, t + rr);
@@ -1326,7 +1326,7 @@ public final class TKCore {
 
     // ============================ হিরো: 3D কয়েন + দুই স্তরের 3D মঞ্চ + 360° 3D ব্যাজ ============================
     static final class HeroView extends View {
-        static final float CX = 165f, CY = 58f, CR = 38f, FR = 31f;
+        static final float CX = 165f, CY = 56f, CR = 34f, FR = 28f;
         final Bitmap a, b;
         int idx = 0;
         boolean live, swapped = true;
@@ -1348,9 +1348,30 @@ public final class TKCore {
 
         // দুই পাশের সার্কিট নকশা (বাম দিক; ডান দিক আয়নার মতো)
         static final float[][] LN = {
-            {118, 38, 96, 38, 86, 28, 58, 28}, {116, 58, 100, 58, 92, 66, 40, 66},
-            {116, 80, 92, 80, 84, 90, 30, 90}, {112, 96, 100, 108, 100, 126, 56, 126}};
-        static final float[][] TL = {{62, 46, 0}, {52, 108, 1}, {268, 46, 2}, {278, 108, 3}};
+            {112, 34, 96, 34, 86, 22, 30, 22}, {114, 56, 96, 56, 86, 46, 66, 46},
+            {114, 80, 98, 80, 88, 94, 68, 94}, {98, 122, 90, 122, 80, 136, 28, 136}};
+        static final float[][] TL = {{46, 48, 0}, {46, 108, 1}, {284, 48, 2}, {284, 108, 3}};
+        static final float SOFT = 1.1f;            // যত ছোট, তত ঝাপসা
+        Bitmap back;
+        Canvas backC;
+        final Paint backP = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        final RectF backR = new RectF(0f, 0f, 330f, 180f);
+
+        // সার্কিট + চার চিহ্ন: ছোট বাফারে এঁকে বড় করা হয়, তাই ঝাপসা থাকে
+        void backdrop(Canvas c, float t) {
+            if (back == null) {
+                back = Bitmap.createBitmap((int) (330 * SOFT), (int) (180 * SOFT), Bitmap.Config.ARGB_8888);
+                backC = new Canvas(back);
+                backP.setAlpha(135);
+            }
+            back.eraseColor(Color.TRANSPARENT);
+            backC.save();
+            backC.scale(SOFT, SOFT);
+            circuits(backC, t);
+            tiles(backC, t);
+            backC.restore();
+            c.drawBitmap(back, null, backR, backP);
+        }
         final Path trace = new Path(), sym = new Path();
 
         // উঁচু ধাতব তার + চলন্ত আলো
@@ -1455,9 +1476,9 @@ public final class TKCore {
         // 3D তারা
         void stars(Canvas c, float t) {
             for (int i = 0; i < 4; i++) {
-                float x = i == 0 ? 222f : i == 1 ? 108f : i == 2 ? 300f : 28f;
-                float y = i == 0 ? 84f : i == 1 ? 24f : i == 2 ? 22f : 36f;
-                float k = (i < 2 ? 9f : 6f) * (1f + 0.12f * S(t * 3f + i));
+                float x = i == 0 ? 224f : i == 1 ? 106f : i == 2 ? 316f : 14f;
+                float y = i < 2 ? 10f : 24f;
+                float k = (i < 2 ? 7f : 5f) * (1f + 0.12f * S(t * 3f + i));
                 c.save();
                 c.translate(x, y + S(t * 1.7f + i * 2f) * 2f);
                 c.scale(k, k);
@@ -1565,7 +1586,7 @@ public final class TKCore {
             for (int i = 7; i >= 0; i--) {
                 int z = back ? 7 - i : i;          // দূরের স্তর আগে
                 c.save();
-                c.translate(CX, 128f);
+                c.translate(CX, 164f);
                 cam.save();
                 cam.rotateX(10f);
                 cam.rotateY(ang);
@@ -1599,19 +1620,18 @@ public final class TKCore {
             c.scale(u, u);
 
             c.save();                                   // মেঝের নরম ছায়া
-            c.translate(CX, 128f);
-            c.scale(1f, 0.22f);
+            c.translate(CX, 141f);
+            c.scale(1f, 0.18f);
             sh.setShader(shadowG);
             c.drawCircle(0f, 0f, 80f, sh);
             c.restore();
 
             st.setStrokeCap(Paint.Cap.ROUND);
             st.setStrokeJoin(Paint.Join.ROUND);
-            circuits(c, t);
-            tiles(c, t);
+            backdrop(c, t);
 
-            slab(c, 112f, 66f, 14f, 10f, t, 1f);
-            slab(c, 101f, 48f, 10f, 9f, t, -1f);
+            slab(c, 122f, 62f, 11f, 9f, t, 1f);
+            slab(c, 111f, 46f, 8f, 8f, t, -1f);
 
             float ft = (t - flipStart) / 0.7f;
             if (ft > 1f && t - Math.max(0f, flipStart) > 3.4f) { flipStart = t; swapped = false; ft = 0f; }
@@ -1623,12 +1643,12 @@ public final class TKCore {
             c.save();
             c.translate(CX, CY + S(t * 2f) * 2.5f);
             sh.setShader(glowG);
-            c.drawCircle(0f, 0f, 70f, sh);
+            c.drawCircle(0f, 0f, 56f, sh);
             mx.setRotate(t * 80f);                      // কয়েন ঘিরে রঙিন বলয়
             ringG.setLocalMatrix(mx);
             st.setShader(ringG);
             st.setStrokeWidth(2.2f);
-            c.drawCircle(0f, 0f, CR + 7f, st);
+            c.drawCircle(0f, 0f, CR + 5f, st);
             st.setShader(null);
             for (int i = 8; i >= 1; i--) {              // কয়েনের পুরুত্ব
                 c.save();
@@ -1651,7 +1671,7 @@ public final class TKCore {
                 c.drawCircle(0f, 0f, FR, sh);
             }
             p.setColor(0x33FFFFFF);
-            rf.set(-24f, -30f, 12f, -10f);
+            rf.set(-21f, -26f, 10f, -9f);
             c.drawOval(rf, p);
             c.restore();
 
