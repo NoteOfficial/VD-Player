@@ -1,0 +1,14 @@
+{
+  "media_service": {
+    "enabled": true,
+    "status": "configured",
+    "primary_endpoint": "https://all-downloader-by.synaxbots.workers.dev/",
+    "secondary_endpoint": "",
+    "backup_endpoint": "",
+    "api_version": "v1",
+    "request_timeout_seconds": 30,
+    "connect_timeout_seconds": 15,
+    "retry_limit": 2
+  }
+}
+
