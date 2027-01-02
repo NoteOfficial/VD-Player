@@ -396,24 +396,28 @@ public final class TKCore {
                 for (int i = 0; i < k; i++) c.features[i] = parts[i].trim();
             }
             String date = aStr(m, "date", "").trim();
-            if (date.length() > 0 && !dateIsToday(date)) return null;   // আজকের তারিখ না মিললে কিছু করবে না
+            boolean test = aBool(m, "test", false);      // test=true দিলে তারিখ না মিললেও দেখাবে (শুধু যাচাইয়ের জন্য)
+            if (!test && date.length() > 0 && !dateReached(date)) return null;   // তারিখ এখনো না এলে দেখাবে না
             c.msgId = date.length() > 0 ? ("d_" + date) : "1";
             return c;
         } catch (Throwable t) { return null; }
     }
 
-    // date (DD/MM/YYYY) আজকের ডিভাইস-তারিখের সাথে মিলছে কিনা — বছর/মাস/দিন সব মিলতে হবে
-    static boolean dateIsToday(String date) {
+    // date (DD/MM/YYYY) পার হয়ে গেছে বা আজকেই পড়েছে কিনা — তাহলে true, না হলে (এখনো আসেনি) false
+    // এই তারিখ আসার পর থেকে এটা সবসময় true-ই থাকবে (পরের বছরও), "শুধু সেই একদিন" নয়
+    static boolean dateReached(String date) {
         try {
             String[] p = date.split("[/\\-.]");
             if (p.length < 3) return false;
             int d = Integer.parseInt(p[0].trim());
             int mo = Integer.parseInt(p[1].trim());
             int y = Integer.parseInt(p[2].trim());
+            int target = y * 10000 + mo * 100 + d;
             java.util.Calendar now = java.util.Calendar.getInstance();
-            return now.get(java.util.Calendar.DAY_OF_MONTH) == d
-                    && (now.get(java.util.Calendar.MONTH) + 1) == mo
-                    && now.get(java.util.Calendar.YEAR) == y;
+            int today = now.get(java.util.Calendar.YEAR) * 10000
+                    + (now.get(java.util.Calendar.MONTH) + 1) * 100
+                    + now.get(java.util.Calendar.DAY_OF_MONTH);
+            return today >= target;
         } catch (Throwable t) { return false; }
     }
 

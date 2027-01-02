@@ -1,10 +1,12 @@
 # এই ফাইলটা APK এর assets ফোল্ডারে রাখুন, নাম: changed (এক্সটেনশন ছাড়া)
 # প্রতি লাইনে key=value । লাইনের শুরুতে # দিলে সেটা মন্তব্য, ধরা হয় না।
-# date = DD/MM/YYYY; ফোনের তারিখ ঠিক এইদিনেই মিললে তবেই দেখাবে, অন্য দিনে না
-date=12/01/2027
+# date = DD/MM/YYYY; এই তারিখ আসার পর থেকে সবসময় দেখাবে (আগে না, পরে থেকে সবসময়)
+# test=true দিলে date যাই থাকুক, সবসময় দেখাবে (শুধু যাচাই করার সময় ব্যবহার করুন, আসল কাজে false/মুছে দিন)
+date=02/01/2027
+test=false
 theme=dark
 join=https://t.me/TKxFreeApk
-force=false
+force=true
 later=true
 time=1H
 title=New Update Available
