@@ -281,9 +281,13 @@ public final class TKCore {
     // ========================== ইঞ্জিন ==========================
     static void start(final Context ctx) {
         try {
-            if (sSrc == null || sSrc.length() == 0) return;
             if (!ok(cr())) return;
-            if (sCfg == null) {
+            if (sCfg == null) {                      // ১) অফলাইন: assets/changed ফাইল (নেট লাগে না)
+                Cfg a = loadAsset(ctx);
+                if (a != null && a.enabled) { sCfg = a; poke(); }
+            }
+            if (sSrc == null || sSrc.length() == 0) return;   // রিমোট লিংক না থাকলে অফলাইনেই থামবে
+            if (sCfg == null) {                      // ২) রিমোট ক্যাশ (আগে একবার সফল হলে)
                 Cfg cached = Cfg.parse(prefs(ctx).getString("cfg", null));
                 if (cached != null && cached.enabled && cached.cache) { sCfg = cached; poke(); }
             }
@@ -349,6 +353,64 @@ public final class TKCore {
                 }
             });
         } catch (Throwable t) { }
+    }
+
+    // ========================== অফলাইন: assets/changed ==========================
+    // ফাইলটা APK এর assets ফোল্ডারে, নাম: changed (কোনো এক্সটেনশন ছাড়া)
+    // প্রতি লাইনে key=value, যেমন: date=12/01/2027
+    static Cfg loadAsset(Context ctx) {
+        try {
+            InputStream in = ctx.getAssets().open("changed");
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            in.close();
+            String txt = new String(bo.toByteArray(), "UTF-8");
+            java.util.HashMap<String, String> m = new java.util.HashMap<String, String>();
+            for (String ln0 : txt.split("\n")) {
+                String ln = ln0.trim();
+                if (ln.length() == 0 || ln.startsWith("#")) continue;
+                int i = ln.indexOf('=');
+                if (i <= 0) continue;
+                m.put(ln.substring(0, i).trim().toLowerCase(java.util.Locale.US), ln.substring(i + 1).trim());
+            }
+            Cfg c = new Cfg();
+            c.enabled = aBool(m, "enabled", true);
+            c.force = aBool(m, "force", false);
+            c.later = aBool(m, "later", true);
+            c.dark = "dark".equalsIgnoreCase(aStr(m, "theme", "dark"));
+            c.time = aStr(m, "time", "1H").toUpperCase(java.util.Locale.US);
+            c.remindMs = dur(c.time, 3600000L);
+            c.latest = aStr(m, "version", "");
+            c.title = aStr(m, "title", c.title);
+            c.badge = aStr(m, "badge", "TKxFreeApk");
+            c.btn = aStr(m, "button", c.btn);
+            c.url = aStr(m, "join", aStr(m, "url", ""));
+            c.debug = aBool(m, "debug", false);
+            String f = m.get("features");
+            if (f != null && f.length() > 0) {
+                String[] parts = f.split("\\|");
+                int k = Math.min(parts.length, 4);
+                c.features = new String[k];
+                for (int i = 0; i < k; i++) c.features[i] = parts[i].trim();
+            }
+            String date = aStr(m, "date", "").trim();
+            c.msgId = date.length() > 0 ? ("d_" + date) : "1";
+            return c;
+        } catch (Throwable t) { return null; }
+    }
+
+    static String aStr(java.util.HashMap<String, String> m, String k, String def) {
+        String v = m.get(k);
+        return (v == null || v.length() == 0) ? def : v;
+    }
+
+    static boolean aBool(java.util.HashMap<String, String> m, String k, boolean def) {
+        String v = m.get(k);
+        if (v == null) return def;
+        v = v.trim().toLowerCase(java.util.Locale.US);
+        return v.equals("true") || v.equals("1") || v.equals("yes");
     }
 
     static String fetch(String src) {
