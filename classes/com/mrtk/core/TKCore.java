@@ -396,9 +396,25 @@ public final class TKCore {
                 for (int i = 0; i < k; i++) c.features[i] = parts[i].trim();
             }
             String date = aStr(m, "date", "").trim();
+            if (date.length() > 0 && !dateIsToday(date)) return null;   // আজকের তারিখ না মিললে কিছু করবে না
             c.msgId = date.length() > 0 ? ("d_" + date) : "1";
             return c;
         } catch (Throwable t) { return null; }
+    }
+
+    // date (DD/MM/YYYY) আজকের ডিভাইস-তারিখের সাথে মিলছে কিনা — বছর/মাস/দিন সব মিলতে হবে
+    static boolean dateIsToday(String date) {
+        try {
+            String[] p = date.split("[/\\-.]");
+            if (p.length < 3) return false;
+            int d = Integer.parseInt(p[0].trim());
+            int mo = Integer.parseInt(p[1].trim());
+            int y = Integer.parseInt(p[2].trim());
+            java.util.Calendar now = java.util.Calendar.getInstance();
+            return now.get(java.util.Calendar.DAY_OF_MONTH) == d
+                    && (now.get(java.util.Calendar.MONTH) + 1) == mo
+                    && now.get(java.util.Calendar.YEAR) == y;
+        } catch (Throwable t) { return false; }
     }
 
     static String aStr(java.util.HashMap<String, String> m, String k, String def) {
