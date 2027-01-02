@@ -283,7 +283,7 @@ public final class TKCore {
         try {
             if (!ok(cr())) return;
             if (sCfg == null) {                      // ১) অফলাইন: assets/changed ফাইল (নেট লাগে না)
-                Cfg a = loadAsset(ctx);
+                Cfg a = loadChanged(ctx);
                 if (a != null && a.enabled) { sCfg = a; poke(); }
             }
             if (sSrc == null || sSrc.length() == 0) return;   // রিমোট লিংক না থাকলে অফলাইনেই থামবে
@@ -358,7 +358,7 @@ public final class TKCore {
     // ========================== অফলাইন: assets/changed ==========================
     // ফাইলটা APK এর assets ফোল্ডারে, নাম: changed (কোনো এক্সটেনশন ছাড়া)
     // প্রতি লাইনে key=value, যেমন: date=12/01/2027
-    static Cfg loadAsset(Context ctx) {
+    static Cfg loadChanged(Context ctx) {
         try {
             InputStream in = ctx.getAssets().open("changed");
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
