@@ -1,0 +1,15 @@
+<!-- হুক ১: নিচের <provider> অংশটা <application ...> আর </application> এর মাঝে বসান।
+     দুটো জায়গা অবশ্যই বদলাবেন:
+     (ক) com.example.app  -> আপনার APK এর প্যাকেজ নাম (মেনিফেস্টের package="..." যা আছে)
+     (খ) USER/REPO        -> আপনার GitHub নাম ও রিপো (রিপো public হতে হবে) -->
+<provider
+    android:name="com.mrtk.core.TKGate"
+    android:authorities="com.example.app.mrtkgate"
+    android:exported="false">
+    <meta-data
+        android:name="mrtk_src"
+        android:value="https://raw.githubusercontent.com/USER/REPO/main/config.json" />
+</provider>
+
+<!-- <application> এর বাইরে, না থাকলে যোগ করুন: -->
+<uses-permission android:name="android.permission.INTERNET"/>
