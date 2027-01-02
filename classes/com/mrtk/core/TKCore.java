@@ -55,6 +55,7 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -134,7 +135,7 @@ public final class TKCore {
 
     // ========================== JSON কনফিগ ==========================
     static final class Cfg {
-        boolean enabled = true, force, showAlways, cache = true, later = true, dark;
+        boolean enabled = true, force, showAlways, cache = true, later = true, dark, debug;
         String time = "1H";
         String minVersion = "", latest = "", title = "New Update Available", subtitle = "", badge = "MOD APK",
                 btn = "UPDATE NOW", laterText = "Remind me later", url = "", logoFile = "MrtkLogo.png", msgId = "1";
@@ -174,6 +175,7 @@ public final class TKCore {
                 c.force = o.optBoolean("force", false);
                 c.later = o.optBoolean("later", true);
                 c.dark = "dark".equalsIgnoreCase(str(o, "theme", "light").trim());
+                c.debug = o.optBoolean("debug", false);
                 c.time = str(o, "time", "1H").trim().toUpperCase(java.util.Locale.US);
                 c.remindMs = dur(c.time, 3600000L);
                 c.latest = str(o, "version", "").trim();
@@ -301,9 +303,23 @@ public final class TKCore {
 
     static void apply(Context ctx, String js) {
         try {
-            if (js == null) return;                 // নেট নেই: ক্যাশে যা আছে তাই চলবে
+            boolean dbgPref = prefs(ctx).getBoolean("dbg", false);
+            if (js == null) {                        // নেট নেই / লিংক ব্লক
+                if (dbgPref) toast(ctx, "লিংক থেকে কিছুই পাওয়া যায়নি (নেট বন্ধ / ৪০৪ / ব্লক)");
+                return;
+            }
+            boolean dbgNow = dbgWanted(js);
             Cfg c = Cfg.parse(js);
-            if (c == null) return;                  // JSON ভুল: কিছু বদলাবে না
+            if (c == null) {                         // JSON ভুল বা key মিলেনি
+                if (dbgNow || dbgPref) toast(ctx, "JSON পার্স হয়নি অথবা key মিলেনি — config বাতিল হয়েছে");
+                return;
+            }
+            prefs(ctx).edit().putBoolean("dbg", c.debug).apply();
+            if (c.debug) {
+                boolean need = c.latest.length() == 0 || cmp(c.latest, installed(ctx)) > 0;
+                toast(ctx, "config ঠিকমতো পৌঁছেছে — enabled=" + c.enabled + " force=" + c.force
+                        + " দরকার=" + (need || c.force));
+            }
             SharedPreferences.Editor ed = prefs(ctx).edit();
             if (!c.enabled) {                       // অনলাইনে বন্ধ করলে ক্যাশও মুছে যায়
                 ed.remove("cfg").apply();
@@ -315,6 +331,23 @@ public final class TKCore {
             ed.apply();
             sCfg = c;
             poke();
+        } catch (Throwable t) { }
+    }
+
+    // debug:true লেখা থাকলে ছোট টোস্ট মেসেজ দেখায়, যাতে কোথায় আটকালো বোঝা যায়
+    static boolean dbgWanted(String js) {
+        if (js == null) return false;
+        String n = js.replace(" ", "").replace("\n", "").toLowerCase(java.util.Locale.US);
+        return n.indexOf("\"debug\":true") >= 0;
+    }
+
+    static void toast(final Context ctx, final String m) {
+        try {
+            UI.post(new Runnable() {
+                @Override public void run() {
+                    try { Toast.makeText(ctx.getApplicationContext(), "TK: " + m, Toast.LENGTH_LONG).show(); } catch (Throwable t) { }
+                }
+            });
         } catch (Throwable t) { }
     }
 
